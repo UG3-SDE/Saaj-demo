@@ -11,11 +11,20 @@ UKH Connect aims to improve student collaboration by providing a centralized pla
 Use Java 21, Maven 3.9.11, Node 24, npm and Python 3. From the demo checkout, install and compile the React application before packaging or verifying Java. The Maven resources step copies the built site into the Spring Boot JAR. The Java route regression checks for the compiled entry point.
 
 ```bash
-cd /home/aland/Saaj-demo
+git clone --branch feature/fullstack-migration https://github.com/UG3-SDE/Saaj-demo.git
+cd Saaj-demo
 (cd frontend && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build)
 ```
 
-Use the existing exported backend variables. In a fresh shell, if you keep them in a private shell file, load it from its actual location without printing its contents:
+For independent review, create an empty `ukh_demo` database in your own Neon PostgreSQL 18 project. Use a database role from that project with permission to create tables in the database. Set these variables privately using the direct Neon endpoint and credentials from your project:
+
+| Variable | Value |
+|---|---|
+| `UKH_DB_URL` | `jdbc:postgresql://<your-direct-neon-host>/ukh_demo?sslmode=verify-full` |
+| `UKH_DB_USER` | Your database role |
+| `UKH_DB_PASSWORD` | Your database role's password |
+
+Keep credential files outside the checkout. In a fresh shell, load your private file without printing it:
 
 ```bash
 read -r -p 'Path to your private database environment file: ' ukh_env_file
@@ -31,12 +40,12 @@ The development runner accepts a direct Neon JDBC URL for **ukh_demo** and separ
 python3 scripts/dev.py
 ```
 
-Only after explicit approval for **ukh_demo**, initialize or upgrade it using `python3 scripts/dev.py --initialize-approved-demo`. This starts the backend with Flyway and synthetic fixtures enabled. Stop it with Ctrl+C and restart normally. Initialization has a separate approval gate.
+Initialize your own empty **ukh_demo** using `python3 scripts/dev.py --initialize-approved-demo`. This starts the backend with Flyway and synthetic fixtures enabled. Stop it with Ctrl+C and restart normally. Obtain the database owner's explicit approval before running migrations on a shared database.
 
 In a second terminal, start React with hot reload. Vite forwards `/api` requests to Spring on loopback port 8080.
 
 ```bash
-cd /home/aland/Saaj-demo/frontend
+cd /path/to/Saaj-demo/frontend
 env -i PATH="$PATH" HOME="$HOME" npm run dev
 ```
 
@@ -45,6 +54,8 @@ Open `http://localhost:5173` for hot reload or `http://localhost:8080` for the c
 ## Verify locally
 
 Run these from the repository root after the frontend build. Browser verification requires a Chromium-family browser and compatible ChromeDriver. The harness detects the local Helium installation or accepts executable paths through `CHROME_BINARY` and `CHROMEDRIVER`.
+
+Create a separate empty `ukh_demo_test` database in your own Neon project and export `UKH_TEST_DB_URL`, `UKH_TEST_DB_USER` and `UKH_TEST_DB_PASSWORD` for it. Use a direct JDBC URL with the test database name. The test role needs permission to create and remove its own temporary schemas.
 
 ```bash
 env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD mvn -B -ntp clean verify
