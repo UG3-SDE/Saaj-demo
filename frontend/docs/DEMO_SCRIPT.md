@@ -5,7 +5,7 @@ This walkthrough guides evaluators through demonstrating UKH Connect locally.
 ---
 
 ## 1. Setup & Arrival
-1. Ensure migrations `0001` through `0005` and `supabase/seed/dev_clubs.sql` have been applied in the Supabase SQL Editor.
+1. Use the initialized synthetic demo and start Spring with the [Fedora run instructions](../../README.md). Database initialization requires explicit approval.
 2. Start the Vite dev server (`npm run dev`) and open `http://localhost:5173`.
 3. Highlight the photorealistic UKH campus arrival view, floating navigation, and prototype disclaimer on `/about` and the portal footer (`NFR-08`).
 
@@ -15,9 +15,9 @@ This walkthrough guides evaluators through demonstrating UKH Connect locally.
 1. **Sign In / Register**:
    - Select **Sign up** or **Log in** to trigger the continuous camera descent to the UKH main entrance.
 2. **Edit Complete Student Profile (`/account/edit`)**:
-   - Update Display Name, Department (labelled `Demo: ...`), and Academic Year (`1–7`).
+   - Update Display Name, Department (labelled `Demo: ...`), and Academic Year (`1–6`).
    - Add **Courses** (e.g. `CSE301 Software Engineering`) via `Enter` or **Add course**, and add **Interests** (e.g. `Robotics`, `Cinematography`).
-   - Save changes (persisted atomically via `update_my_profile`).
+   - Save changes (saved by the session-scoped profile API).
 3. **Verify Account & Peer Profile Privacy (`/account` & `/profiles/:id`)**:
    - On `/account`, note that your email is explicitly marked *private to you*.
    - Open a club or study group and click another student's name (leader, announcement author, or organizer) to open `/profiles/:id`: verify their permitted academic details, courses, and interests are shown, while their email address and **Edit profile** action are absent (`US-02 AC2`, `NFR-07`).

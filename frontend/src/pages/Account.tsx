@@ -8,7 +8,7 @@ import { Notice, btnCls } from '../components/ui'
 
 export default function Account() {
   const { user } = useAuth()
-  const { profile, departments, loading, error, reload } = useMyProfile(user!.id)
+  const { profile, loading, error, reload } = useMyProfile(user!.id)
   const saved = (useLocation().state as { saved?: boolean } | null)?.saved
 
   if (loading) return <Loading label="Loading your account…" />
@@ -23,8 +23,6 @@ export default function Account() {
     )
   }
   if (!profile) return <Notice kind="error">No profile was found for this account.</Notice>
-
-  const dept = departments.find((d) => d.id === profile.department_id)?.name ?? null
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -41,8 +39,8 @@ export default function Account() {
 
       <ProfileCard
         profile={profile}
-        departmentLabel={dept}
-        ownerEmail={user!.email}
+        departmentLabel={profile.department_name}
+        ownerEmail={profile.email}
         headerAction={
           <Link to="/account/edit" className={btnCls}>
             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />

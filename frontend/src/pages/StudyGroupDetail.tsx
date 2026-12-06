@@ -4,6 +4,7 @@ import { Loading } from '../components/ProtectedRoute'
 import { GroupJoinLeaveButton, GroupStatusBadge } from '../components/studyGroups'
 import { Field, Notice, btnCls, inputCls } from '../components/ui'
 import { errorMessage, type Person } from '../lib/clubs'
+import { useAuth } from '../lib/auth'
 import {
   cancelStudyGroup,
   fetchGroupParticipants,
@@ -12,13 +13,14 @@ import {
   updateStudyGroupDetails,
   type StudyGroup,
 } from '../lib/studyGroups'
-import { formatBaghdad } from '../lib/time'
+import { baghdadInputToIso, formatBaghdad, isoToBaghdadInput } from '../lib/time'
 
 const secondaryBtn =
   'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60'
 
 export default function StudyGroupDetail() {
   const { id } = useParams<{ id: string }>()
+  const { isAdmin } = useAuth()
   const [group, setGroup] = useState<StudyGroup | null>(null)
   const [participants, setParticipants] = useState<Person[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -40,8 +42,8 @@ export default function StudyGroupDetail() {
         }
         setGroup(g)
         setLoading(false)
-        // Load participant list if authorized (member or organizer)
-        if (g.is_member || g.is_organizer) {
+        // Load participant list if authorized (member, organizer, or administrator)
+        if (g.is_member || g.is_organizer || isAdmin) {
           fetchGroupParticipants(g.id)
             .then(setParticipants)
             .catch(() => setParticipants([]))
@@ -53,7 +55,7 @@ export default function StudyGroupDetail() {
         setError('Could not load study group.')
         setLoading(false)
       })
-  }, [id])
+  }, [id, isAdmin])
 
   useEffect(loadData, [loadData])
 
@@ -69,7 +71,7 @@ export default function StudyGroupDetail() {
     )
   }
 
-  const canManage = group.is_organizer
+  const canManage = group.is_organizer && group.status === 'scheduled'
 
   async function handleCancelGroup() {
     if (!confirm('Are you sure you want to cancel this study group?')) return
@@ -123,7 +125,7 @@ export default function StudyGroupDetail() {
         description,
         location,
         capacity,
-        meetingAt: meetingAtRaw ? new Date(meetingAtRaw).toISOString() : group!.meeting_at,
+        meetingAt: meetingAtRaw ? baghdadInputToIso(meetingAtRaw) : group!.meeting_at,
       })
       setEditMode(false)
       loadData()
@@ -286,8 +288,14 @@ export default function StudyGroupDetail() {
                     <input id="edit-location" name="location" defaultValue={group.location} className={inputCls} required />
                   </Field>
                 </div>
-                <Field id="edit-meeting" label="Meeting Time (Leave blank to keep existing)">
-                  <input id="edit-meeting" name="meetingAt" type="datetime-local" className={inputCls} />
+                <Field id="edit-meeting" label="Meeting Time in Asia/Baghdad (Leave blank to keep existing)">
+                  <input
+                    id="edit-meeting"
+                    name="meetingAt"
+                    type="datetime-local"
+                    defaultValue={isoToBaghdadInput(group.meeting_at)}
+                    className={inputCls}
+                  />
                 </Field>
                 <Field id="edit-desc" label="Description">
                   <textarea id="edit-desc" name="description" rows={3} defaultValue={group.description} className={inputCls} />

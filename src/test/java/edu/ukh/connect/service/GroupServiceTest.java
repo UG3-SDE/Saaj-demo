@@ -21,11 +21,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Protects the transactional PostgreSQL study-group capacity rule. */
 class GroupServiceTest extends DatabaseTest {
     @Autowired private GroupService service;
+    @Autowired private ClubService clubService;
+    @Autowired private MembershipService membershipService;
     @Autowired private ParticipantRepository participants;
     @Autowired private UserRepository users;
 
@@ -110,5 +113,33 @@ class GroupServiceTest extends DatabaseTest {
             assertEquals(1, successes);
             assertEquals(group.getMaxCapacity(), participants.count(group.getId()));
         }
+    }
+
+    @Test
+    void rejectsNonexistentStudentsAndFiltersAvailableGroupsInSql() {
+        Long organizer = createStudent();
+        Long member = createStudent();
+        LocalDateTime meeting = LocalDateTime.now(AdminService.BAGHDAD_ZONE).plusDays(3);
+        long missingStudent = 999_999_999L;
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.createGroup("Algorithms", meeting, "Lab 1", 2, missingStudent, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> clubService.joinClub(missingStudent, 1L));
+        assertThrows(IllegalArgumentException.class,
+                () -> membershipService.joinClub(missingStudent, clubService.getClubById(1L).orElseThrow()));
+
+        Group twoSeatGroup = service.createGroup("Algorithms Midterm", "CSE204", "Graph traversal",
+                meeting, "Lab 4", 2, organizer, null);
+        assertThrows(IllegalArgumentException.class,
+                () -> service.joinGroup(twoSeatGroup.getId(), missingStudent));
+
+        assertEquals(1, service.searchGroups("CSE204", null, true).size());
+        assertTrue(service.joinGroup(twoSeatGroup.getId(), member));
+        assertTrue(service.searchGroups("CSE204", null, true).isEmpty());
+        assertEquals(1, service.searchGroups("CSE204", null, false).size());
+
+        assertTrue(service.removeParticipant(twoSeatGroup.getId(), organizer, member));
+        assertEquals(1, service.searchGroups("CSE204", null, true).size());
     }
 }

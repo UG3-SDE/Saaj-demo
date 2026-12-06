@@ -1,13 +1,14 @@
 package edu.ukh.connect.service;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import edu.ukh.connect.model.Club;
 import edu.ukh.connect.repository.ClubRepository;
+import edu.ukh.connect.repository.UserRepository;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Coordinates club discovery, membership workflows, and leader-scoped club edits
@@ -121,9 +122,11 @@ public class ClubService {
     }
 
     private final ClubRepository clubRepository;
+    private final UserRepository users;
 
-    public ClubService(ClubRepository clubRepository) {
+    public ClubService(ClubRepository clubRepository, UserRepository users) {
         this.clubRepository = Objects.requireNonNull(clubRepository, "ClubRepository cannot be null.");
+        this.users = Objects.requireNonNull(users, "UserRepository cannot be null.");
     }
 
     public List<Club> getActiveClubs() {
@@ -179,9 +182,7 @@ public class ClubService {
 
     // Follows P4 SD-02: checks club status, records unique membership, and returns updated count.
     public JoinClubResult joinClub(Long studentId, Long clubId) {
-        if (isInvalidId(studentId)) {
-            throw new IllegalArgumentException("Student ID must be a positive number.");
-        }
+        requireExistingStudent(studentId);
         if (isInvalidId(clubId)) {
             return JoinClubResult.rejected(ClubRepository.JoinStatus.NOT_FOUND,
                     "Club not found.", 0);
@@ -233,7 +234,7 @@ public class ClubService {
         }
         return LeaveClubResult.success(memberCount);
     }
-    
+
     public Club updateClubDetails(Long clubId, Long requesterId,
             String newName, String newDescription) {
         if (isInvalidId(clubId) || isInvalidId(requesterId)) {
@@ -245,6 +246,29 @@ public class ClubService {
 
         club.updateDetails(requesterId, newName, newDescription);
         return clubRepository.save(club);
+    }
+
+    /** Updates short and full descriptions for an active club led by the requester (US-05). */
+    public Club updateClubDescriptions(Long clubId, Long requesterId,
+            String shortDescription, String description) {
+        if (isInvalidId(clubId) || isInvalidId(requesterId)) {
+            throw new IllegalArgumentException("Club ID and requester ID must be positive numbers.");
+        }
+
+        Club club = clubRepository.lockById(clubId)
+                .orElseThrow(() -> new NoSuchElementException("Club not found."));
+
+        club.updateDescriptions(requesterId, shortDescription, description);
+        return clubRepository.save(club);
+    }
+
+    private void requireExistingStudent(Long studentId) {
+        if (isInvalidId(studentId)) {
+            throw new IllegalArgumentException("Student ID must be a positive number.");
+        }
+        if (!users.existsStudentById(studentId)) {
+            throw new IllegalArgumentException("Student does not exist.");
+        }
     }
 
     private boolean isInvalidId(Long id) {

@@ -1,8 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import type { User } from '@supabase/supabase-js'
-import { AuthContext } from '../src/lib/authContext'
+import { AuthContext, type SessionUser } from '../src/lib/authContext'
 import Clubs from '../src/pages/Clubs'
 import ClubDetail from '../src/pages/ClubDetail'
 import LeaderDashboard from '../src/pages/LeaderDashboard'
@@ -10,10 +9,23 @@ import StudyGroupDetail from '../src/pages/StudyGroupDetail'
 import * as clubsLib from '../src/lib/clubs'
 import * as studyGroupsLib from '../src/lib/studyGroups'
 
-const LEADER_ID = '33333333-3333-4333-8333-333333333333'
-const MEMBER_ID = '44444444-4444-4444-8444-444444444444'
+const LEADER_ID = '301'
+const MEMBER_ID = '404'
 
-const mockLeaderUser = { id: LEADER_ID, email: 'leader@example.test' } as User
+const mockLeaderUser: SessionUser = { id: LEADER_ID, displayName: 'Sina Leader' }
+
+const baseAuth = {
+  user: mockLeaderUser,
+  loading: false,
+  isLeader: true,
+  isAdmin: false,
+  refreshSession: async () => {},
+  login: async () => mockLeaderUser,
+  register: async () => mockLeaderUser,
+  logout: async () => {},
+  requestPasswordRecovery: async () => {},
+  resetPassword: async () => {},
+}
 
 const sampleClubs: clubsLib.Club[] = [
   {
@@ -84,9 +96,7 @@ describe('US-03 Club Discovery Directory', () => {
 
     render(
       <MemoryRouter initialEntries={['/clubs']}>
-        <AuthContext.Provider
-          value={{ user: mockLeaderUser, loading: false, isLeader: true, isAdmin: false }}
-        >
+        <AuthContext.Provider value={baseAuth}>
           <Clubs />
         </AuthContext.Provider>
       </MemoryRouter>,
@@ -167,9 +177,7 @@ describe('Deferred US-11 removal & preserved US-05 / US-06 / US-10 capabilities'
 
     render(
       <MemoryRouter initialEntries={['/clubs/club-movie']}>
-        <AuthContext.Provider
-          value={{ user: mockLeaderUser, loading: false, isLeader: true, isAdmin: false }}
-        >
+        <AuthContext.Provider value={baseAuth}>
           <Routes>
             <Route path="/clubs/:id" element={<ClubDetail />} />
           </Routes>
@@ -208,7 +216,7 @@ describe('Deferred US-11 removal & preserved US-05 / US-06 / US-10 capabilities'
 
   it('preserves US-10 study group organizer participant removal and links participants to profiles', async () => {
     vi.spyOn(studyGroupsLib, 'getStudyGroup').mockResolvedValue({
-      id: 'grp-1',
+      id: '1',
       title: 'Software Engineering Prep',
       topic: 'CSE301',
       description: 'Exam review',
@@ -231,10 +239,12 @@ describe('Deferred US-11 removal & preserved US-05 / US-06 / US-10 capabilities'
     const removeSpy = vi.spyOn(studyGroupsLib, 'removeStudyGroupMember').mockResolvedValue()
 
     render(
-      <MemoryRouter initialEntries={['/study-groups/grp-1']}>
-        <Routes>
-          <Route path="/study-groups/:id" element={<StudyGroupDetail />} />
-        </Routes>
+      <MemoryRouter initialEntries={['/study-groups/1']}>
+        <AuthContext.Provider value={baseAuth}>
+          <Routes>
+            <Route path="/study-groups/:id" element={<StudyGroupDetail />} />
+          </Routes>
+        </AuthContext.Provider>
       </MemoryRouter>,
     )
 
@@ -247,7 +257,7 @@ describe('Deferred US-11 removal & preserved US-05 / US-06 / US-10 capabilities'
     // US-10 Remove button remains active for study group organizers
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => {
-      expect(removeSpy).toHaveBeenCalledWith('grp-1', MEMBER_ID)
+      expect(removeSpy).toHaveBeenCalledWith('1', MEMBER_ID)
     })
   })
 })

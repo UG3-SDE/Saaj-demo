@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BookOpen, Building2, ShieldCheck, X } from 'lucide-react'
@@ -47,16 +47,35 @@ export default function Landing() {
   const campus = useCampus()
   const [overviewOpen, setOverviewOpen] = useState(false)
 
+  const overviewTrigger = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
+
   const activeViewpoint = campus?.landingViewpoint ?? 'aerial'
   const reducedMotion = campus?.reducedMotion ?? false
 
   useEffect(() => {
     if (!overviewOpen) return
+    const trigger = overviewTrigger.current
+    const controls = dialog.current?.querySelectorAll<HTMLElement>('button, a[href]')
+    const first = controls?.[0]
+    const last = controls?.[controls.length - 1]
+    first?.focus()
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOverviewOpen(false)
+      if (e.key !== 'Tab') return
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last?.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first?.focus()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      trigger?.focus()
+    }
   }, [overviewOpen])
 
   return (
@@ -127,6 +146,7 @@ export default function Landing() {
 
             <button
               type="button"
+              ref={overviewTrigger}
               onClick={() => setOverviewOpen(true)}
               className="cursor-pointer rounded-full px-3.5 py-2 text-xs font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white"
             >
@@ -181,6 +201,7 @@ export default function Landing() {
             onClick={() => setOverviewOpen(false)}
           >
             <motion.div
+              ref={dialog}
               role="dialog"
               aria-modal="true"
               aria-labelledby="campus-overview-title"

@@ -1,18 +1,21 @@
 package edu.ukh.connect.service;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import edu.ukh.connect.model.Announcement;
 import edu.ukh.connect.model.Club;
 import edu.ukh.connect.model.Group;
+import edu.ukh.connect.repository.AnnouncementRepository;
 import edu.ukh.connect.repository.ClubRepository;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import edu.ukh.connect.repository.GroupRepository;
 import edu.ukh.connect.repository.ModerationRepository;
+import edu.ukh.connect.repository.UserRepository;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Handles administrator club governance and direct content moderation (US-13, US-14).
@@ -53,27 +56,22 @@ public class AdminService {
             this.timestamp = timestamp;
         }
 
-        /** Returns the moderation action type. */
         public ModerationAction getAction() {
             return action;
         }
 
-        /** Returns the moderated announcement or study group ID. */
         public Long getTargetId() {
             return targetId;
         }
 
-        /** Returns the administrator ID who performed the action. */
         public Long getAdminId() {
             return adminId;
         }
 
-        /** Returns the moderation reason. */
         public String getReason() {
             return reason;
         }
 
-        /** Returns the Asia/Baghdad timestamp of the action. */
         public LocalDateTime getTimestamp() {
             return timestamp;
         }
@@ -90,12 +88,18 @@ public class AdminService {
     private final ClubRepository clubRepository;
     private final GroupRepository groups;
     private final ModerationRepository moderation;
+    private final UserRepository users;
+    private final AnnouncementRepository announcements;
 
     /** Creates the service backed by persistent governance and audit records. */
-    public AdminService(ClubRepository clubRepository, GroupRepository groups, ModerationRepository moderation) {
-        this.clubRepository = clubRepository;
-        this.groups = groups;
-        this.moderation = moderation;
+    public AdminService(ClubRepository clubRepository, GroupRepository groups,
+            ModerationRepository moderation, UserRepository users,
+            AnnouncementRepository announcements) {
+        this.clubRepository = Objects.requireNonNull(clubRepository);
+        this.groups = Objects.requireNonNull(groups);
+        this.moderation = Objects.requireNonNull(moderation);
+        this.users = Objects.requireNonNull(users);
+        this.announcements = Objects.requireNonNull(announcements);
     }
 
     /**
@@ -106,6 +110,13 @@ public class AdminService {
             return false;
         }
         return moderation.isAdmin(userId);
+    }
+
+    /**
+     * Throws SecurityException if the user ID does not belong to an administrator.
+     */
+    public void verifyAdmin(Long userId) {
+        requireAdmin(userId);
     }
 
     /**
@@ -121,8 +132,16 @@ public class AdminService {
      */
     public Club createClub(Long adminId, String name,
             String category, String description) {
+        return createClub(adminId, name, category, "", description);
+    }
+
+    /**
+     * Creates and saves a new active club with short and full descriptions.
+     */
+    public Club createClub(Long adminId, String name,
+            String category, String shortDescription, String description) {
         requireAdmin(adminId);
-        Club club = new Club(name, category, description);
+        Club club = new Club(name, category, shortDescription, description);
         return clubRepository.save(club);
     }
 
@@ -141,7 +160,24 @@ public class AdminService {
         }
 
         existing.setDetails(newName, newCategory, newDescription);
-        return existing;
+        return clubRepository.save(existing);
+    }
+
+    /**
+     * Updates an active club including its short description while keeping existing members and leaders.
+     */
+    public Club editClub(Long adminId, Long clubId, String newName,
+            String newCategory, String newShortDescription, String newDescription) {
+        requireAdmin(adminId);
+        requireValidId(clubId, "Club ID");
+
+        Club existing = findClubOrThrow(clubId);
+        if (existing.isArchived()) {
+            throw new IllegalStateException("Cannot edit an archived club.");
+        }
+
+        existing.setDetails(newName, newCategory, newShortDescription, newDescription);
+        return clubRepository.save(existing);
     }
 
     /**
@@ -158,13 +194,30 @@ public class AdminService {
         return clubRepository.archiveById(clubId);
     }
 
+    /** Restores a previously archived club after checking administrator privileges. */
+    public boolean restoreClub(Long adminId, Long clubId) {
+        requireAdmin(adminId);
+        requireValidId(clubId, "Club ID");
+
+        Club existing = findClubOrThrow(clubId);
+        if (!existing.isArchived()) {
+            return false;
+        }
+        existing.restore();
+        clubRepository.save(existing);
+        return true;
+    }
+
     /**
-     * Assigns a student as a club leader; rejects non-admins, invalid IDs, or archived/missing clubs.
+     * Assigns a student as a club leader; rejects non-admins, invalid/missing students, or archived/missing clubs.
      */
     public boolean assignClubLeader(Long adminId, Long clubId, Long studentId) {
         requireAdmin(adminId);
         requireValidId(clubId, "Club ID");
         requireValidId(studentId, "Student ID");
+        if (!users.existsStudentById(studentId)) {
+            throw new IllegalArgumentException("Student does not exist.");
+        }
 
         Club club = findClubOrThrow(clubId);
         boolean assigned = club.assignLeader(studentId);
@@ -192,13 +245,16 @@ public class AdminService {
 
     /**
      * Directly hides an announcement by ID and logs the action.
-     * Rejects non-admins, invalid IDs, or blank/oversized reasons; returns false if already hidden.
+     * Rejects non-admins, invalid/missing IDs, or blank/oversized reasons; returns false if already hidden.
      */
     public boolean hideAnnouncement(Long adminId, Long announcementId,
             String reason) {
         requireAdmin(adminId);
         requireValidId(announcementId, "Announcement ID");
         String validatedReason = validateReason(reason);
+        if (!announcements.existsById(announcementId)) {
+            throw new NoSuchElementException("Announcement not found.");
+        }
 
         return moderation.hide(new ModerationRecord(ModerationAction.HIDE_ANNOUNCEMENT,
                 announcementId, adminId, validatedReason, LocalDateTime.now(BAGHDAD_ZONE)));
@@ -251,6 +307,7 @@ public class AdminService {
         }
 
         group.cancel();
+        groups.flush();
         moderation.recordGroupAction(new ModerationRecord(
                 ModerationAction.CANCEL_GROUP,
                 groupId,
@@ -277,6 +334,7 @@ public class AdminService {
         }
 
         group.archive();
+        groups.flush();
         moderation.recordGroupAction(new ModerationRecord(
                 ModerationAction.ARCHIVE_GROUP,
                 groupId,
@@ -323,5 +381,4 @@ public class AdminService {
         return clubRepository.lockById(clubId)
                 .orElseThrow(() -> new NoSuchElementException("Club not found."));
     }
-
 }

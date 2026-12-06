@@ -1,13 +1,24 @@
 import { z } from 'zod'
+import { baghdadInputToIso } from './time'
 
 /**
- * Implementation limits for student-managed profile lists (documented in ARCHITECTURE.md).
+ * Server-aligned validation limits matching Spring Boot JPA domain models:
+ * - User.MAX_DISPLAY_NAME_LENGTH = 50
+ * - Student.MAX_DEPARTMENT_LENGTH = 100, MAX_STUDY_YEAR = 6, MAX_LIST_SIZE = 20, MAX_LIST_ITEM_LENGTH = 50
+ * - Club.MAX_SHORT_DESCRIPTION_LENGTH = 160, MAX_DESCRIPTION_LENGTH = 500
+ * - IdentityService BCrypt password = 8 chars min, 72 UTF-8 bytes max
  */
-export const MAX_DISPLAY_NAME_LENGTH = 60
+export const MAX_DISPLAY_NAME_LENGTH = 50
+export const MAX_DEPARTMENT_LENGTH = 100
+export const MAX_STUDY_YEAR = 6
 export const MAX_COURSES = 20
-export const MAX_COURSE_LENGTH = 80
+export const MAX_COURSE_LENGTH = 50
 export const MAX_INTERESTS = 20
-export const MAX_INTEREST_LENGTH = 60
+export const MAX_INTEREST_LENGTH = 50
+export const MAX_CLUB_SHORT_DESCRIPTION_LENGTH = 160
+export const MAX_CLUB_DESCRIPTION_LENGTH = 500
+
+const utf8Encoder = new TextEncoder()
 
 /** Trims surrounding whitespace and collapses internal runs of whitespace to a single space. */
 export function normalizeEntry(value: string): string {
@@ -19,13 +30,26 @@ export function hasCaseInsensitiveDuplicate(items: string[], candidate: string):
   return items.some((item) => normalizeEntry(item).toLowerCase() === target)
 }
 
+export const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .refine(
+    (pw) => utf8Encoder.encode(pw).length <= 72,
+    'Password must be at most 72 UTF-8 bytes',
+  )
+
 export const registerSchema = z.object({
   displayName: z
     .string()
     .transform(normalizeEntry)
-    .pipe(z.string().min(1, 'Enter a display name').max(MAX_DISPLAY_NAME_LENGTH, 'Max 60 characters')),
+    .pipe(
+      z
+        .string()
+        .min(1, 'Enter a display name')
+        .max(MAX_DISPLAY_NAME_LENGTH, `Max ${MAX_DISPLAY_NAME_LENGTH} characters`),
+    ),
   email: z.string().trim().email('Enter a valid email'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: passwordSchema,
 })
 
 export const loginSchema = z.object({
@@ -57,14 +81,26 @@ export const profileSchema = z.object({
   displayName: z
     .string()
     .transform(normalizeEntry)
-    .pipe(z.string().min(1, 'Enter a display name').max(MAX_DISPLAY_NAME_LENGTH, 'Max 60 characters')),
-  departmentId: z.number().int().positive('Choose a valid department').nullable(),
+    .pipe(
+      z
+        .string()
+        .min(1, 'Enter a display name')
+        .max(MAX_DISPLAY_NAME_LENGTH, `Max ${MAX_DISPLAY_NAME_LENGTH} characters`),
+    ),
+  department: z
+    .string()
+    .transform(normalizeEntry)
+    .pipe(
+      z
+        .string()
+        .min(1, 'Choose a valid department')
+        .max(MAX_DEPARTMENT_LENGTH, `Max ${MAX_DEPARTMENT_LENGTH} characters`),
+    ),
   yearOfStudy: z
     .number()
     .int()
-    .min(1, 'Choose a year from 1 to 7')
-    .max(7, 'Choose a year from 1 to 7')
-    .nullable(),
+    .min(1, `Choose a year from 1 to ${MAX_STUDY_YEAR}`)
+    .max(MAX_STUDY_YEAR, `Choose a year from 1 to ${MAX_STUDY_YEAR}`),
   courses: z
     .array(courseEntrySchema)
     .max(MAX_COURSES, `You can add at most ${MAX_COURSES} courses`)
@@ -91,8 +127,15 @@ export const announcementSchema = z.object({
 })
 
 export const clubDescriptionSchema = z.object({
-  short: z.string().trim().max(160, 'Max 160 characters'),
-  description: z.string().trim().max(2000, 'Max 2000 characters'),
+  short: z
+    .string()
+    .trim()
+    .max(MAX_CLUB_SHORT_DESCRIPTION_LENGTH, `Max ${MAX_CLUB_SHORT_DESCRIPTION_LENGTH} characters`),
+  description: z
+    .string()
+    .trim()
+    .min(1, 'Enter a club description')
+    .max(MAX_CLUB_DESCRIPTION_LENGTH, `Max ${MAX_CLUB_DESCRIPTION_LENGTH} characters`),
 })
 
 export const studyGroupSchema = z.object({
@@ -100,8 +143,10 @@ export const studyGroupSchema = z.object({
   topic: z.string().trim().min(1, 'Enter a course or topic').max(80, 'Max 80 characters'),
   description: z.string().trim().max(2000, 'Max 2000 characters'),
   meetingAt: z.string().refine((val) => {
-    const d = new Date(val)
-    return !isNaN(d.getTime()) && d.getTime() > Date.now()
+    if (!val || !val.trim()) return false
+    const iso = baghdadInputToIso(val)
+    const d = new Date(iso)
+    return !Number.isNaN(d.getTime()) && d.getTime() > Date.now()
   }, 'Meeting time must be in the future'),
   location: z.string().trim().min(1, 'Enter meeting location or room').max(120, 'Max 120 characters'),
   capacity: z.coerce.number().int().min(2, 'Capacity must be at least 2').max(100, 'Capacity cannot exceed 100'),

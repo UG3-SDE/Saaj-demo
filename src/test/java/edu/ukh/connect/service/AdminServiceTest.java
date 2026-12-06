@@ -87,6 +87,10 @@ class AdminServiceTest extends DatabaseTest {
         assertTrue(adminService.removeClubLeader(adminId, club.getClubId(), studentId));
         assertTrue(adminService.archiveClub(adminId, club.getClubId()));
         assertFalse(adminService.archiveClub(adminId, club.getClubId()));
+        assertTrue(adminService.restoreClub(adminId, club.getClubId()));
+        assertFalse(adminService.restoreClub(adminId, club.getClubId()));
+        assertThrows(IllegalArgumentException.class, () ->
+                adminService.assignClubLeader(adminId, club.getClubId(), 999_999_999L));
     }
 
     @Test

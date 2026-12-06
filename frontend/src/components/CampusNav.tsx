@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { LogOut, Menu, X, UserRound } from 'lucide-react'
 import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
 import CampusBrand from './CampusBrand'
 
 export default function CampusNav() {
-  const { isLeader, isAdmin } = useAuth()
+  const { isLeader, isAdmin, logout: signOut } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -30,8 +29,7 @@ export default function CampusNav() {
   }, [open])
   async function logout() {
     try {
-      const result = await supabase.auth.signOut()
-      if (result.error) throw result.error
+      await signOut()
       navigate('/', { replace: true })
     } catch {
       setError(true)

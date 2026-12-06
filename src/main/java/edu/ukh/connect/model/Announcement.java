@@ -1,5 +1,6 @@
 package edu.ukh.connect.model;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -7,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 /**
  * Represents an announcement published by a university club.
@@ -16,28 +18,34 @@ import java.time.LocalDateTime;
 @Table(name = "announcements")
 public class Announcement {
 
+    private static final ZoneId BAGHDAD = ZoneId.of("Asia/Baghdad");
+    public static final int MAX_TITLE_LENGTH = 120;
+    public static final int MAX_BODY_LENGTH = 5000;
+
     protected Announcement() {
     }
 
-    // Attributes
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long announcementId;
     private Long clubId;
+    @Column(name = "author_id")
+    private Long authorId;
     private String title;
     private String body;
     private LocalDateTime createdAt;
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 
     /**
-      * Creates a new club announcement.
-      */
+     * Creates a new club announcement with a specified identifier.
+     */
     public Announcement(Long announcementId, Long clubId,
             String title, String body) {
 
         this(clubId, title, body);
         if (announcementId == null || announcementId <= 0) {
-            throw new IllegalArgumentException(
-                    "IDs must be positive.");
+            throw new IllegalArgumentException("IDs must be positive.");
         }
 
         this.announcementId = announcementId;
@@ -50,67 +58,65 @@ public class Announcement {
         }
         validateContent(title, body);
         this.clubId = clubId;
-        this.title = title;
-        this.body = body;
-        this.createdAt = LocalDateTime.now(java.time.ZoneId.of("Asia/Baghdad"));
+        this.title = title.trim();
+        this.body = body.trim();
+        this.createdAt = LocalDateTime.now(BAGHDAD);
+        this.updatedAt = this.createdAt;
     }
 
-    /**
-      * Returns the announcement ID.
-      */
+    /** Creates an authored announcement published by an assigned club leader. */
+    public static Announcement publish(Long clubId, Long authorId, String title, String body) {
+        if (authorId == null || authorId <= 0) {
+            throw new IllegalArgumentException("Author ID must be positive.");
+        }
+        Announcement announcement = new Announcement(clubId, title, body);
+        announcement.authorId = authorId;
+        return announcement;
+    }
+
     public Long getAnnouncementId() {
         return announcementId;
     }
 
-    /**
-      * Returns the club ID.
-      */
     public Long getClubId() {
         return clubId;
     }
 
-    /**
-      * Returns the announcement title.
-      */
+    public Long getAuthorId() {
+        return authorId;
+    }
+
     public String getTitle() {
         return title;
     }
 
-    /**
-      * Returns the announcement body.
-      */
     public String getBody() {
         return body;
     }
 
-    /**
-      * Returns the announcement creation date.
-      */
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
-    /**
-      * Updates the title and body of an announcement.
-      */
-    public void updateContent(String newTitle,
-            String newBody) {
-
-        validateContent(newTitle, newBody);
-
-        this.title = newTitle;
-        this.body = newBody;
+    public LocalDateTime getUpdatedAt() {
+        return updatedAt == null ? createdAt : updatedAt;
     }
 
     /**
-      * Checks that the title and body are not empty.
-      */
-    private void validateContent(String title, String body) {
+     * Updates the title and body of an announcement.
+     */
+    public void updateContent(String newTitle, String newBody) {
+        validateContent(newTitle, newBody);
+        this.title = newTitle.trim();
+        this.body = newBody.trim();
+        this.updatedAt = LocalDateTime.now(BAGHDAD);
+    }
 
-        if (title == null || title.isBlank()
-                || body == null || body.isBlank()) {
+    private void validateContent(String title, String body) {
+        if (title == null || title.isBlank() || title.trim().length() > MAX_TITLE_LENGTH
+                || body == null || body.isBlank() || body.trim().length() > MAX_BODY_LENGTH) {
             throw new IllegalArgumentException(
-                    "Title and body cannot be empty.");
+                    "Title (1-120 chars) and body (1-5000 chars) are required.");
         }
     }
 }

@@ -1,9 +1,14 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { AlertCircle, ArrowLeft, CheckCircle2, Lock, Mail, User as UserIcon } from 'lucide-react'
-import { supabase, isConfigured } from '../lib/supabase'
-import { loginSchema, registerSchema } from '../lib/schemas'
+import { ApiError } from '../lib/api'
+import {
+  MAX_DISPLAY_NAME_LENGTH,
+  loginSchema,
+  passwordSchema,
+  registerSchema,
+} from '../lib/schemas'
 import { useAuth } from '../lib/auth'
 import { useCampus } from '../campus/CampusContext'
 
@@ -29,11 +34,14 @@ function fieldErrors(issues: { path: PropertyKey[]; message: string }[]): Errors
   return out
 }
 
-function formatAuthError(message: string, fallback?: string) {
-  if (/failed to fetch|networkerror|load failed/i.test(message)) {
-    return 'Unable to reach the authentication server right now. Check your Supabase project status or connection and try again.'
+function formatAuthError(err: unknown, fallback: string) {
+  if (err instanceof ApiError && err.message) {
+    return err.message
   }
-  return fallback ?? message
+  if (err instanceof Error && err.message) {
+    return err.message
+  }
+  return fallback
 }
 
 function GlassField({
@@ -88,14 +96,6 @@ function GlassNotice({ kind, children }: { kind: 'error' | 'success'; children: 
   )
 }
 
-function ConfigWarning() {
-  return isConfigured ? null : (
-    <GlassNotice kind="error">
-      Supabase is not configured. Copy .env.example to .env.local.
-    </GlassNotice>
-  )
-}
-
 function AuthSheet({
   activeTab,
   title,
@@ -124,7 +124,6 @@ function AuthSheet({
         transition={{ duration: reducedMotion ? 0.01 : 0.48, ease: [0.22, 1, 0.36, 1] }}
         className={`w-full ${ready ? 'pointer-events-auto' : 'pointer-events-none'}`}
       >
-        {/* Return pill — smoothly reverses the camera flight back to the aerial overview */}
         {campus && (
           <div className="mb-3 flex justify-start">
             <Link
@@ -137,7 +136,6 @@ function AuthSheet({
           </div>
         )}
 
-        {/* Translucent Frosted-Glass Panel — real UKH entrance remains visible behind */}
         <div className="glass-auth-panel w-full rounded-[24px] p-6 text-white sm:p-7">
           <div className="mb-5 flex items-center gap-3">
             <div className="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-xl bg-white/95 p-1.5 shadow-2xs">
@@ -155,7 +153,6 @@ function AuthSheet({
             </div>
           </div>
 
-          {/* Seamless Login / Sign Up Switcher — keeps current entrance view without replaying flight */}
           {activeTab && (
             <div
               role="tablist"
@@ -207,8 +204,10 @@ export function Login() {
   const f = useForm()
   const nav = useNavigate()
   const loc = useLocation()
-  const { user } = useAuth()
-  const from = (loc.state as { from?: string } | null)?.from ?? '/dashboard'
+  const { user, login } = useAuth()
+  const state = loc.state as { from?: string; passwordReset?: boolean } | null
+  const from = state?.from ?? '/dashboard'
+  const passwordReset = Boolean(state?.passwordReset)
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -218,17 +217,14 @@ export function Login() {
     f.setErrors({})
     f.setFormError('')
     f.setBusy(true)
-    const { error } = await supabase.auth.signInWithPassword(parsed.data)
-    f.setBusy(false)
-    if (error) {
-      f.setFormError(
-        error.message === 'Email not confirmed'
-          ? 'Please confirm your email first. Check your inbox for the verification link.'
-          : formatAuthError(error.message, 'Incorrect email or password.'),
-      )
-      return
+    try {
+      await login(parsed.data.email, parsed.data.password)
+      nav(from, { replace: true })
+    } catch (err) {
+      f.setFormError(formatAuthError(err, 'Invalid email or password.'))
+    } finally {
+      f.setBusy(false)
     }
-    nav(from, { replace: true })
   }
 
   return (
@@ -237,7 +233,11 @@ export function Login() {
       title="Welcome back"
       subtitle="Sign in to access UKHConnect clubs and study groups"
     >
-      <ConfigWarning />
+      {passwordReset && !user && (
+        <GlassNotice kind="success">
+          Your password has been updated. Sign in with your new password.
+        </GlassNotice>
+      )}
       {user && (
         <GlassNotice kind="success">
           You are already signed in.{' '}
@@ -314,6 +314,7 @@ export function Login() {
 export function Register() {
   const f = useForm()
   const nav = useNavigate()
+  const { user, register } = useAuth()
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -328,23 +329,14 @@ export function Register() {
     f.setFormError('')
     f.setInfo('')
     f.setBusy(true)
-    const { data, error } = await supabase.auth.signUp({
-      email: parsed.data.email,
-      password: parsed.data.password,
-      options: {
-        data: { display_name: parsed.data.displayName },
-        emailRedirectTo: `${window.location.origin}/login`,
-      },
-    })
-    f.setBusy(false)
-    if (error) return f.setFormError(formatAuthError(error.message))
-    if (data.user && data.user.identities?.length === 0) {
-      return f.setFormError(
-        'That email may already be registered. Try logging in or resetting your password.',
-      )
+    try {
+      await register(parsed.data.displayName, parsed.data.email, parsed.data.password)
+      nav('/account/edit', { replace: true })
+    } catch (err) {
+      f.setFormError(formatAuthError(err, 'Could not create your account.'))
+    } finally {
+      f.setBusy(false)
     }
-    if (data.session) nav('/account/edit', { replace: true })
-    else f.setInfo('Account created. Check your email for a confirmation link, then log in.')
   }
 
   return (
@@ -353,7 +345,14 @@ export function Register() {
       title="Join UKHConnect"
       subtitle="Create your student profile for clubs and study groups"
     >
-      <ConfigWarning />
+      {user && (
+        <GlassNotice kind="success">
+          You are already signed in.{' '}
+          <Link className="font-semibold underline" to="/dashboard">
+            Go to dashboard
+          </Link>
+        </GlassNotice>
+      )}
       {f.formError && <GlassNotice kind="error">{f.formError}</GlassNotice>}
       {f.info && <GlassNotice kind="success">{f.info}</GlassNotice>}
 
@@ -367,6 +366,7 @@ export function Register() {
             <input
               id="displayName"
               name="displayName"
+              maxLength={MAX_DISPLAY_NAME_LENGTH}
               autoComplete="nickname"
               placeholder="e.g. Arya Kareem"
               className={`${spatialInputCls} pl-9.5`}
@@ -431,6 +431,7 @@ export function Register() {
 
 export function ForgotPassword() {
   const f = useForm()
+  const { requestPasswordRecovery } = useAuth()
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -438,13 +439,16 @@ export function ForgotPassword() {
     if (!/^\S+@\S+\.\S+$/.test(email)) return f.setErrors({ email: 'Enter a valid email' })
     f.setErrors({})
     f.setFormError('')
+    f.setInfo('')
     f.setBusy(true)
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/update-password`,
-    })
-    f.setBusy(false)
-    if (error) return f.setFormError(formatAuthError(error.message))
-    f.setInfo('If that email has an account, a reset link has been sent.')
+    try {
+      await requestPasswordRecovery(email)
+      f.setInfo('If that email has an account, a reset link has been sent.')
+    } catch (err) {
+      f.setFormError(formatAuthError(err, 'Unable to request a password reset right now.'))
+    } finally {
+      f.setBusy(false)
+    }
   }
 
   return (
@@ -492,22 +496,38 @@ export function ForgotPassword() {
 export function UpdatePassword() {
   const f = useForm()
   const nav = useNavigate()
-  const { user, loading } = useAuth()
+  const loc = useLocation()
+  const { resetPassword } = useAuth()
+
+  const token = useMemo(() => {
+    const rawHash = loc.hash || window.location.hash || ''
+    const params = new URLSearchParams(rawHash.replace(/^#/, ''))
+    return params.get('token')?.trim() ?? ''
+  }, [loc.hash])
+
+  const hasValidFormat = /^[A-Za-z0-9_-]{43}$/.test(token)
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const pw = String(new FormData(e.currentTarget).get('password') ?? '')
-    if (pw.length < 8) return f.setErrors({ password: 'Password must be at least 8 characters' })
+    const parsedPw = passwordSchema.safeParse(pw)
+    if (!parsedPw.success) {
+      return f.setErrors({ password: parsedPw.error.issues[0]?.message ?? 'Invalid password' })
+    }
     f.setErrors({})
     f.setFormError('')
     f.setBusy(true)
-    const { error } = await supabase.auth.updateUser({ password: pw })
-    f.setBusy(false)
-    if (error) return f.setFormError(formatAuthError(error.message))
-    nav('/account', { replace: true })
+    try {
+      await resetPassword(token, parsedPw.data)
+      nav('/login', { replace: true, state: { passwordReset: true } })
+    } catch (err) {
+      f.setFormError(formatAuthError(err, 'This reset link is invalid or has expired.'))
+    } finally {
+      f.setBusy(false)
+    }
   }
 
-  if (!loading && !user) {
+  if (!hasValidFormat) {
     return (
       <AuthSheet title="Link expired" subtitle="This password recovery link is no longer valid">
         <GlassNotice kind="error">This reset link is invalid or has expired.</GlassNotice>

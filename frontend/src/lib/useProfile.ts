@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   fetchDepartments,
+  fetchMyProfile,
   fetchProfile,
   isValidProfileId,
-  type Department,
+  type MyProfile,
   type StudentProfile,
 } from './profile'
 
 export function useMyProfile(id: string) {
-  const [profile, setProfile] = useState<StudentProfile | null>(null)
-  const [departments, setDepartments] = useState<Department[]>([])
+  const [profile, setProfile] = useState<MyProfile | null>(null)
+  const [departments, setDepartments] = useState<string[]>([])
   const [loading, setLoading] = useState(Boolean(id))
   const [error, setError] = useState('')
 
@@ -19,19 +20,37 @@ export function useMyProfile(id: string) {
       setLoading(false)
       return
     }
+    const controller = new AbortController()
     setLoading(true)
     setError('')
-    Promise.all([fetchProfile(id), fetchDepartments()])
+    Promise.all([fetchMyProfile(controller.signal), fetchDepartments()])
       .then(([p, d]) => {
+        if (controller.signal.aborted) return
         setProfile(p)
-        setDepartments(d)
+        if (p.department_name && !d.includes(p.department_name)) {
+          setDepartments([p.department_name, ...d])
+        } else {
+          setDepartments(d)
+        }
       })
-      .catch(() => setError('Could not load your profile. Check your connection and try again.'))
-      .finally(() => setLoading(false))
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setError('Could not load your profile. Check your connection and try again.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      })
+    return () => controller.abort()
   }, [id])
 
-  useEffect(load, [load])
-  return { profile, departments, loading, error, reload: load }
+  useEffect(() => {
+    const cleanup = load()
+    return cleanup
+  }, [load])
+
+  return { profile, departments, loading, error, reload: () => { load() } }
 }
 
 export function useStudentProfile(id: string | undefined) {
@@ -48,17 +67,32 @@ export function useStudentProfile(id: string | undefined) {
       setLoading(false)
       return
     }
+    const controller = new AbortController()
     setInvalidId(false)
     setLoading(true)
     setError('')
-    fetchProfile(id)
-      .then((p) => setProfile(p))
-      .catch(() =>
-        setError('Could not load this student profile. Check your connection and try again.'),
-      )
-      .finally(() => setLoading(false))
+    fetchProfile(id, controller.signal)
+      .then((p) => {
+        if (!controller.signal.aborted) {
+          setProfile(p)
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setError('Could not load this student profile. Check your connection and try again.')
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+        }
+      })
+    return () => controller.abort()
   }, [id])
 
-  useEffect(load, [load])
-  return { profile, loading, error, invalidId, reload: load }
+  useEffect(() => {
+    const cleanup = load()
+    return cleanup
+  }, [load])
+
+  return { profile, loading, error, invalidId, reload: () => { load() } }
 }

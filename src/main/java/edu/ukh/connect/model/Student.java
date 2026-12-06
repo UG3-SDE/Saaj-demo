@@ -11,6 +11,8 @@ import jakarta.persistence.Table;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Locale;
 
 /**
  * Represents a student registered on UKH Connect.
@@ -20,6 +22,35 @@ import java.util.List;
 @Entity
 @Table(name = "students")
 public class Student extends User {
+
+    private static final int MAX_DEPARTMENT_LENGTH = 100;
+    private static final int MAX_STUDY_YEAR = 6;
+    private static final int MAX_LIST_SIZE = 20;
+    private static final int MAX_LIST_ITEM_LENGTH = 50;
+
+    /** Fields approved for disclosure to other signed-in students. */
+    public record PublicProfile(String id, String displayName, String department,
+            Integer yearOfStudy, List<String> courses, List<String> interests) {
+    }
+
+    /** Projects an immutable view of fields visible to peers. */
+    public PublicProfile toPublicProfile() {
+        return new PublicProfile(getUserId().toString(), getDisplayName(), department, yearOfStudy,
+                List.copyOf(courses), List.copyOf(interests));
+    }
+
+    /** Validates the entire edit before changing any field. */
+    public void updateProfile(String name, String department, Integer year,
+            List<String> courses, List<String> interests) {
+        Student checked = new Student(name, department, year, courses, interests);
+        setDisplayName(checked.getDisplayName());
+        this.department = checked.department;
+        this.yearOfStudy = checked.yearOfStudy;
+        this.courses.clear();
+        this.courses.addAll(checked.courses);
+        this.interests.clear();
+        this.interests.addAll(checked.interests);
+    }
 
     protected Student() {
     }
@@ -113,9 +144,9 @@ public class Student extends User {
      */
     public void setDepartment(String department) {
 
-        if (department == null || department.isBlank()) {
+        if (department == null || department.isBlank() || department.trim().length() > MAX_DEPARTMENT_LENGTH) {
             throw new IllegalArgumentException(
-                "Department cannot be empty."
+                "Department must contain 1 to 100 characters."
             );
         }
 
@@ -129,9 +160,9 @@ public class Student extends User {
      */
     public void setYearOfStudy(Integer yearOfStudy) {
 
-        if (yearOfStudy == null || yearOfStudy <= 0) {
+        if (yearOfStudy == null || yearOfStudy <= 0 || yearOfStudy > MAX_STUDY_YEAR) {
             throw new IllegalArgumentException(
-                "Year of study must be a positive number."
+                "Year of study must be between 1 and 6."
             );
         }
 
@@ -177,6 +208,10 @@ public class Student extends User {
 
         List<String> validatedValues = new ArrayList<>();
 
+        if (values.size() > MAX_LIST_SIZE) {
+            throw new IllegalArgumentException(fieldName + " may contain at most 20 entries.");
+        }
+        var seen = new HashSet<String>();
         for (String value : values) {
 
             if (value == null || value.isBlank()) {
@@ -185,7 +220,13 @@ public class Student extends User {
                 );
             }
 
-            validatedValues.add(value.trim());
+            String trimmed = value.trim();
+            if (trimmed.length() > MAX_LIST_ITEM_LENGTH) {
+                throw new IllegalArgumentException(fieldName + " entries may contain at most 50 characters.");
+            }
+            if (seen.add(trimmed.toLowerCase(Locale.ROOT))) {
+                validatedValues.add(trimmed);
+            }
         }
 
         return validatedValues;

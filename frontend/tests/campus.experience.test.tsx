@@ -21,7 +21,7 @@ describe('UKHConnect Unified Photorealistic Campus Experience', () => {
   it('renders unified photographic landing with no 3D/Photo toggle, perspective selector, and overview modal', async () => {
     renderApp(['/'])
 
-    expect(screen.getByText('UKHConnect')).toBeInTheDocument()
+    expect(await screen.findByText('UKHConnect')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Where UKH comes together/i })).toBeInTheDocument()
 
     // Ensure no separate 3D/Photo mode toggle exists anywhere
@@ -39,14 +39,21 @@ describe('UKHConnect Unified Photorealistic Campus Experience', () => {
     await userEvent.click(screen.getByRole('button', { name: /Campus overview/i }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('Student Clubs & Communities')).toBeInTheDocument()
+    const close = screen.getByRole('button', { name: 'Close campus overview' })
+    expect(close).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.tab()
+    expect(close).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Campus overview/i })).toHaveFocus()
   })
 
   it('transitions from Landing to Login, switches seamlessly to Sign up, validates, and returns to campus', async () => {
     renderApp(['/'])
 
-    const loginLinks = screen.getAllByRole('link', { name: 'Log in' })
+    const loginLinks = await screen.findAllByRole('link', { name: 'Log in' })
     await userEvent.click(loginLinks[0])
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()

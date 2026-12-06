@@ -1,5 +1,7 @@
 # UKH Connect — Prototype Roadmap & Status
 
+> Historical Loxoshi design record. For current server configuration, permissions, setup and test commands, use the [integrated project README](../../README.md) and [migration checkpoint](../../MIGRATION_PROGRESS.md). Hosted setup steps below describe the pre-migration prototype.
+
 ## Foundational Prototype Milestones (Completed)
 - **Foundation & Cinematic Campus Shell**: React 19 + TypeScript + Vite + Tailwind CSS v4 scaffold, photorealistic UKH campus landing & spatial glass authentication (`/` · `/login` · `/register` · `/forgot-password` · `/update-password` · `/about`), and migration `0001_foundation.sql`.
 - **Clubs, Study Groups & Dashboards Baseline**: Initial clubs/announcements (`0002_clubs.sql`), study groups with `FOR UPDATE` seat locking and `Asia/Baghdad` display (`0003_study_groups.sql`), and student/leader/admin dashboards (`0004_admin_and_dashboard.sql`).
