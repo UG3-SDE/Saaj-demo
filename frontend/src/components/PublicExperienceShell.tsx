@@ -1,6 +1,6 @@
 import CampusBrand from './CampusBrand'
 import { useEffect } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowRight } from 'lucide-react'
 import { CampusProvider, useCampus } from '../campus/CampusContext'
@@ -109,6 +109,12 @@ function ShellChrome() {
 }
 
 export default function PublicExperienceShell() {
+  const { user, loading } = useAuth()
+  const { pathname } = useLocation()
+  if (pathname === '/') {
+    if (loading) return <main aria-busy="true" className="min-h-dvh bg-navy-950" />
+    if (user) return <Navigate to="/dashboard" replace />
+  }
   return (
     <CampusProvider>
       <ShellChrome />

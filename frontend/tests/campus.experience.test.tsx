@@ -21,7 +21,7 @@ describe('UKHConnect Unified Photorealistic Campus Experience', () => {
   it('renders unified photographic landing with no 3D/Photo toggle, perspective selector, and overview modal', async () => {
     renderApp(['/'])
 
-    expect(screen.getByText('UKHConnect')).toBeInTheDocument()
+    expect(await screen.findByText('UKHConnect')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /Where UKH comes together/i })).toBeInTheDocument()
 
     // Ensure no separate 3D/Photo mode toggle exists anywhere
@@ -46,7 +46,7 @@ describe('UKHConnect Unified Photorealistic Campus Experience', () => {
   it('transitions from Landing to Login, switches seamlessly to Sign up, validates, and returns to campus', async () => {
     renderApp(['/'])
 
-    const loginLinks = screen.getAllByRole('link', { name: 'Log in' })
+    const loginLinks = await screen.findAllByRole('link', { name: 'Log in' })
     await userEvent.click(loginLinks[0])
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()

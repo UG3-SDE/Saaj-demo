@@ -191,3 +191,7 @@ Full detail is in the "Audited checkpoint" section of `MIGRATION_PROGRESS.md`. S
 7. Tighten `ApiErrors`; then present the `ukh_demo` initialization plan for approval.
 
 **Pending approvals:** `ukh_demo` initialization; any GitHub push; Phase 6 execution. None requested or performed.
+
+## Resumed checkpoint — returning users and frontend CI
+
+Resumed from clean dc48db2. The 33 passing Java Surefire cases and unchanged backend since 3bbcc5d establish the recorded Phase 4 gate. The SDK, runtime adapters and hosted suites are absent. Returning authenticated visitors now redirect from the public root before mounting the campus animation. Anonymous landing tests wait for session restoration. Typecheck, 52/52 Vitest tests and Vite production build passed locally. CI now includes Node 24, locked install, typecheck, tests and build. Remote CI has not run. Next verify real browser workflows on an owned test schema, package and test the SPA, and update development instructions. Historical schema inventory remains unverified.
