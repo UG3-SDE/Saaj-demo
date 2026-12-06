@@ -292,7 +292,7 @@ export default function EditProfile() {
     }
   }
 
-  if (loading) return <Loading label="Loading your profile…" />
+  if (loading || (!error && profile && initializedFor !== profile.id)) return <Loading label="Loading your profile…" />
   if (error) {
     return (
       <div className="max-w-2xl">

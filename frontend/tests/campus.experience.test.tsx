@@ -39,8 +39,15 @@ describe('UKHConnect Unified Photorealistic Campus Experience', () => {
     await userEvent.click(screen.getByRole('button', { name: /Campus overview/i }))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByText('Student Clubs & Communities')).toBeInTheDocument()
+    const close = screen.getByRole('button', { name: 'Close campus overview' })
+    expect(close).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    await userEvent.tab()
+    expect(close).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Campus overview/i })).toHaveFocus()
   })
 
   it('transitions from Landing to Login, switches seamlessly to Sign up, validates, and returns to campus', async () => {

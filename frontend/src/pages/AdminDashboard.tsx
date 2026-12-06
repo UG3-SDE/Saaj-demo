@@ -38,6 +38,8 @@ export default function AdminDashboard() {
   const [students, setStudents] = useState<StudentOption[]>([])
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [studyGroups, setStudyGroups] = useState<StudyGroup[]>([])
+  const [noticeLimit, setNoticeLimit] = useState(10)
+  const [groupLimit, setGroupLimit] = useState(10)
   const [moderationLog, setModerationLog] = useState<ModerationEntry[]>([])
   const [clubLeaders, setClubLeaders] = useState<Person[]>([])
   const [loading, setLoading] = useState(true)
@@ -541,7 +543,7 @@ export default function AdminDashboard() {
               <p className="mt-2 text-xs text-slate-500">No active announcements to moderate.</p>
             ) : (
               <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {announcements.slice(0, 10).map((a) => (
+                {announcements.slice(0, noticeLimit).map((a) => (
                   <li key={a.id} className="flex items-start justify-between gap-3 p-3 text-xs">
                     <div className="min-w-0">
                       <p className="font-semibold text-navy-900">{a.title}</p>
@@ -562,6 +564,11 @@ export default function AdminDashboard() {
                 ))}
               </ul>
             )}
+            {announcements.length > noticeLimit && (
+              <button type="button" className={btnCls} onClick={() => setNoticeLimit(count => count + 10)}>
+                Show more announcements
+              </button>
+            )}
           </div>
 
           <div>
@@ -570,7 +577,7 @@ export default function AdminDashboard() {
               <p className="mt-2 text-xs text-slate-500">No study groups recorded.</p>
             ) : (
               <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
-                {studyGroups.slice(0, 10).map((g) => {
+                {studyGroups.slice(0, groupLimit).map((g) => {
                   const isArchived = g.raw_status === 'ARCHIVED'
                   const isCancelled = g.raw_status === 'CANCELLED' || g.status === 'cancelled'
                   const isUpcomingOpen =
@@ -609,6 +616,11 @@ export default function AdminDashboard() {
                   )
                 })}
               </ul>
+            )}
+            {studyGroups.length > groupLimit && (
+              <button type="button" className={btnCls} onClick={() => setGroupLimit(count => count + 10)}>
+                Show more groups
+              </button>
             )}
           </div>
         </div>

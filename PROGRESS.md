@@ -203,3 +203,7 @@ Club, group, participant, announcement and admin lists now follow the REST hasMo
 ### Phase 4 REST regression verification
 
 Corrected the SQL fragment boundary used by the study-group directory and admin group listing. All three PortalApiIntegrationTest workflows passed against an owned PostgreSQL 18 ukh_demo_test schema, including new authenticated default and upcoming/mine reads and the five-way seat claim. See docs/requirements/hosted-policy-coverage.md for all 43 original policy cases, including endpoint restrictions with indirect coverage. Next verify the compiled React application, recovery and moderation in a live browser.
+
+### Keyboard, profile and moderation UI checkpoint
+
+The campus overview now moves focus inside the dialog, cycles it and restores it on Escape. The profile form waits for its persisted values before accepting input. A regression run had caught the old display name being reinserted during typing. The administrator can reveal records beyond the first ten for moderation. Typecheck, all 53 Vitest cases and the production build passed together after the fixes. Next finish the live same-origin, development-proxy and restart checks.

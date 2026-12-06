@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import {
@@ -271,20 +271,18 @@ describe('US-13 & US-14 AdminDashboard governance and moderation', () => {
     vi.spyOn(adminLib, 'fetchAdminStudents').mockResolvedValue([
       { id: '2', display_name: 'Sina Student' },
     ])
-    vi.spyOn(adminLib, 'fetchAdminAnnouncements').mockResolvedValue([
-      {
-        id: '10',
+    vi.spyOn(adminLib, 'fetchAdminAnnouncements').mockResolvedValue(Array.from({ length: 11 }, (_, i) => ({
+        id: String(i),
         club_id: '1',
         club_name: 'UKH Movie Club',
-        title: 'Off-topic Link',
+        title: `Off-topic Link ${i}`,
         body: 'Spam body',
         created_at: '2026-12-06T12:00:00+03:00',
         updated_at: '2026-12-06T12:00:00+03:00',
         author_id: '2',
         author_name: 'Sina Student',
         profiles: { display_name: 'Sina Student' },
-      },
-    ])
+    })))
     vi.spyOn(adminLib, 'fetchAdminStudyGroups').mockResolvedValue([])
     vi.spyOn(adminLib, 'fetchModerationLog').mockResolvedValue([])
     vi.spyOn(clubsLib, 'fetchLeaders').mockResolvedValue([])
@@ -305,7 +303,10 @@ describe('US-13 & US-14 AdminDashboard governance and moderation', () => {
       screen.getByLabelText(/Moderation Reason/i),
       'Violates campus announcement guidelines',
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(screen.queryByText('Off-topic Link 10')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Show more announcements' }))
+    const last = screen.getByText('Off-topic Link 10').closest('li')!
+    await userEvent.click(within(last).getByRole('button', { name: 'Hide' }))
 
     await waitFor(() => {
       expect(hideSpy).toHaveBeenCalledWith('10', 'Violates campus announcement guidelines')
