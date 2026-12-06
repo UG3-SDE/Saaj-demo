@@ -1,5 +1,13 @@
 # UKH Connect migration handoff
 
+## Current verified checkpoint — Spring-served portal
+
+On feature/fullstack-migration the regular Maven verification passed 34/34, including restart and concurrent-seat tests. BrowserIT passed separately using Spring-served Vite assets, real HTTP sessions and PostgreSQL 18.7 on ukh_demo_test. The walkthrough exercised 1280px and 375px widths, campus overview keyboard access, session restoration, single-use password recovery through a local sink, private profile separation, club/group membership, organizer removals, leadership, announcement CRUD, club administration and direct moderation. Network assertions found zero Supabase requests and zero API responses with status 500 or higher. Five Flyway migrations including synthetic fixtures applied through V4 on the owned test schema. The executable JAR contains the entry point, JavaScript and campus assets.
+
+The frontend passed typechecking, 54 Vitest cases and the production build. The separate Vite proxy walkthrough is the remaining live gate. The historical sections below record earlier milestones and failures. The pending approvals are development database initialization, any remote push and Phase 6. The historical schema inventory has not been verified.
+
+### Earlier checkpoints
+
 **Checkpoint:** Phase 4 is complete, verified (33/33 Java tests passing on Neon PostgreSQL 18.7), and committed locally (`3bbcc5d`). Phase 5A (React REST client, complete operational Supabase removal, Vite `/api` proxy, and Vitest suite update) is complete, verified (**52/52 frontend tests passing, 0 skips**, clean `tsc -b` + `vite build`, zero operational Supabase references), and committed locally as `ea90deb` on `feature/fullstack-migration`. **See the "Audited checkpoint" section at the end of this file: it corrects several claims made in this document and lists everything still unverified.** Phase 5B (live browser E2E against `ukh_demo_test`, Spring Boot same-origin SPA static/deep-link serving + Thymeleaf retirement, CI workflow update, local Fedora dev script, and `README.md` update) and Phase 6 documentation preparation remain.
 
 ## Repository isolation and Git state

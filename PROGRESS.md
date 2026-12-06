@@ -1,5 +1,13 @@
 # UKH Connect — Full-Stack Migration Progress Tracker
 
+## Current verified checkpoint — Spring-served portal
+
+On feature/fullstack-migration the regular Maven verification passed 34/34, including restart and concurrent-seat tests. BrowserIT passed separately using Spring-served Vite assets, real HTTP sessions and PostgreSQL 18.7 on ukh_demo_test. The walkthrough exercised 1280px and 375px widths, campus overview keyboard access, session restoration, single-use password recovery through a local sink, private profile separation, club/group membership, organizer removals, leadership, announcement CRUD, club administration and direct moderation. Network assertions found zero Supabase requests and zero API responses with status 500 or higher. Five Flyway migrations including synthetic fixtures applied through V4 on the owned test schema. The executable JAR contains the entry point, JavaScript and campus assets.
+
+The frontend passed typechecking, 54 Vitest cases and the production build. The separate Vite proxy walkthrough is the remaining live gate. The historical sections below record earlier milestones and failures. The pending approvals are development database initialization, any remote push and Phase 6. The historical schema inventory has not been verified.
+
+### Earlier checkpoints
+
 ## 1. Project Overview
 
 - **Objective:** Deliver a cohesive, database-backed campus clubs and course study groups web platform for the University of Kurdistan Hewlêr (UKH) using the preserved Loxoshi React UI on top of the Team SAAJ Spring Boot 3 / Java 21 domain backend and Neon PostgreSQL 18, completely eliminating operational Supabase dependencies.
