@@ -32,7 +32,7 @@ public class HomeController {
     @GetMapping("/")
     public String home(Model model) {
         List<Club> activeClubs = clubService.getActiveClubs();
-        int upcomingGroupCount = groupService.searchGroups("").size();
+        int upcomingGroupCount = groupService.countUpcomingGroups();
 
         model.addAttribute("activeClubs", activeClubs);
         model.addAttribute("activeClubCount", activeClubs.size());

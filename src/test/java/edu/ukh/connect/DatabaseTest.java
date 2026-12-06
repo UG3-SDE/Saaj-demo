@@ -24,6 +24,9 @@ public abstract class DatabaseTest {
 
     @DynamicPropertySource
     static void testSchema(DynamicPropertyRegistry properties) {
+        if (database != null) {
+            database.close();
+        }
         database = new TestDatabase();
         properties.add("spring.datasource.url", database::url);
         properties.add("spring.flyway.schemas", () -> database.schema);

@@ -44,8 +44,10 @@ class IdentitySecurity {
                 .requestCache(config -> config.disable())
                 .logout(config -> config.disable())
                 .exceptionHandling(config -> config
-                        .authenticationEntryPoint((request, response, error) -> response.setStatus(401))
-                        .accessDeniedHandler((request, response, error) -> response.setStatus(403)))
+                        .authenticationEntryPoint((request, response, error) ->
+                                writeProblem(response, 401, "Unauthorized", "Authentication is required."))
+                        .accessDeniedHandler((request, response, error) ->
+                                writeProblem(response, 403, "Forbidden", "Access denied or invalid CSRF token.")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
@@ -67,5 +69,14 @@ class IdentitySecurity {
                     }
                 }, SecurityContextHolderFilter.class);
         return http.build();
+    }
+
+    private static void writeProblem(HttpServletResponse response, int status, String title, String detail)
+            throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/problem+json");
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"" + title
+                + "\",\"status\":" + status + ",\"detail\":\"" + detail + "\"}");
     }
 }

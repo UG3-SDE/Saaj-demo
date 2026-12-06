@@ -19,6 +19,13 @@ public class ParticipantRepository {
         return sql.queryForObject("select count(*) from group_participants where group_id = ?", Integer.class, groupId);
     }
 
+    /** Checks whether a student is already enrolled in the study group. */
+    public boolean isParticipant(Long groupId, Long studentId) {
+        return Boolean.TRUE.equals(sql.queryForObject(
+                "select exists(select 1 from group_participants where group_id = ? and student_id = ?)",
+                Boolean.class, groupId, studentId));
+    }
+
     /** Returns false for an existing participant. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean add(Long groupId, Long studentId) {

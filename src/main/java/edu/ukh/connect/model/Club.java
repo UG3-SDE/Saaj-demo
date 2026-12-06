@@ -10,9 +10,10 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -28,6 +29,7 @@ public class Club {
     public static final long MIN_ID = 1L;
     public static final int MAX_NAME_LENGTH = 100;
     public static final int MAX_CATEGORY_LENGTH = 50;
+    public static final int MAX_SHORT_DESCRIPTION_LENGTH = 160;
     public static final int MAX_DESCRIPTION_LENGTH = 500;
 
     @Id
@@ -35,13 +37,17 @@ public class Club {
     private Long clubId;
     private String name;
     private String category;
+    @Column(name = "short_description", length = MAX_SHORT_DESCRIPTION_LENGTH, nullable = false)
+    private String shortDescription = "";
     private String description;
     private boolean archived;
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "club_leaders", joinColumns = @JoinColumn(name = "club_id"))
     @Column(name = "student_id")
     private Set<Long> leaderIds = new HashSet<>();
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "club_memberships", joinColumns = @JoinColumn(name = "club_id"))
     @Column(name = "student_id")
     private Set<Long> memberIds = new HashSet<>();
@@ -50,25 +56,36 @@ public class Club {
         if (isInvalidId(clubId)) {
             throw new IllegalArgumentException("Club ID must be a positive number.");
         }
-        setDetails(name, category, description);
+        setDetails(name, category, "", description);
         this.clubId = clubId;
     }
 
     /** Creates a club whose ID will be assigned on insert. */
     public Club(String name, String category, String description) {
-        setDetails(name, category, description);
+        setDetails(name, category, "", description);
+    }
+
+    /** Creates a club with both short and full descriptions. */
+    public Club(String name, String category, String shortDescription, String description) {
+        setDetails(name, category, shortDescription, description);
     }
 
     /** Validates all administrator edits before changing any field. */
     public void setDetails(String name, String category, String description) {
+        setDetails(name, category, this.shortDescription, description);
+    }
+
+    /** Validates administrator edits including short description before changing any field. */
+    public void setDetails(String name, String category, String shortDescription, String description) {
         validateName(name);
         validateCategory(category);
+        String checkedShort = validateShortDescription(shortDescription);
         validateDescription(description);
 
         this.name = name.trim();
         this.category = category.trim();
+        this.shortDescription = checkedShort;
         this.description = description.trim();
-
     }
 
     public Long getClubId() {
@@ -81,6 +98,10 @@ public class Club {
 
     public String getCategory() {
         return category;
+    }
+
+    public String getShortDescription() {
+        return shortDescription == null ? "" : shortDescription;
     }
 
     public String getDescription() {
@@ -176,8 +197,27 @@ public class Club {
         setDescription(newDescription);
     }
 
+    /** Updates club descriptions on behalf of an assigned club leader (US-05). */
+    public void updateDescriptions(Long requesterId, String newShortDescription, String newDescription) {
+        if (archived) {
+            throw new IllegalStateException("Cannot edit an archived club.");
+        }
+        if (!isLeader(requesterId)) {
+            throw new SecurityException("Only an assigned leader can edit this club.");
+        }
+        String checkedShort = validateShortDescription(newShortDescription);
+        validateDescription(newDescription);
+        this.shortDescription = checkedShort;
+        this.description = newDescription.trim();
+    }
+
     public void archive() {
         this.archived = true;
+    }
+
+    /** Returns an archived club to the active directory. */
+    public void restore() {
+        archived = false;
     }
 
     private boolean isInvalidId(Long id) {
@@ -186,19 +226,30 @@ public class Club {
 
     private void validateName(String value) {
         if (value == null || value.isBlank() || value.trim().length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException("Club name is invalid.");
+            throw new IllegalArgumentException("Club name must contain 1 to 100 characters.");
         }
     }
 
     private void validateCategory(String value) {
         if (value == null || value.isBlank() || value.trim().length() > MAX_CATEGORY_LENGTH) {
-            throw new IllegalArgumentException("Club category is invalid.");
+            throw new IllegalArgumentException("Club category must contain 1 to 50 characters.");
         }
+    }
+
+    private String validateShortDescription(String value) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() > MAX_SHORT_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("Short description may contain at most 160 characters.");
+        }
+        return trimmed;
     }
 
     private void validateDescription(String value) {
         if (value == null || value.isBlank() || value.trim().length() > MAX_DESCRIPTION_LENGTH) {
-            throw new IllegalArgumentException("Club description is invalid.");
+            throw new IllegalArgumentException("Club description must contain 1 to 500 characters.");
         }
     }
 
@@ -207,16 +258,15 @@ public class Club {
         if (this == obj) {
             return true;
         }
-        if (!(obj instanceof Club)) {
+        if (!(obj instanceof Club other)) {
             return false;
         }
-        Club other = (Club) obj;
-        return Objects.equals(clubId, other.clubId);
+        return clubId != null && clubId.equals(other.getClubId());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(clubId);
+        return Club.class.hashCode();
     }
 
     @Override

@@ -53,9 +53,12 @@ public class ClubRepository {
         }
         if (club.getClubId() == null) {
             database.persist(club);
+            database.flush();
             return club;
         }
-        return database.merge(club);
+        Club merged = database.merge(club);
+        database.flush();
+        return merged;
     }
 
     public Optional<Club> findById(Long clubId) {
@@ -141,6 +144,7 @@ public class ClubRepository {
             return JoinStatus.DUPLICATE;
         }
         club.addMember(studentId);
+        database.flush();
         return JoinStatus.ADDED;
     }
 
@@ -149,7 +153,11 @@ public class ClubRepository {
         if (clubOpt.isEmpty()) {
             return false;
         }
-        return clubOpt.get().removeMember(studentId);
+        boolean removed = clubOpt.get().removeMember(studentId);
+        if (removed) {
+            database.flush();
+        }
+        return removed;
     }
 
     public int getMemberCount(Long clubId) {
@@ -166,6 +174,7 @@ public class ClubRepository {
             return false;
         }
         clubOpt.get().archive();
+        database.flush();
         return true;
     }
 

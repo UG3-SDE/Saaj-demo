@@ -25,4 +25,12 @@ class TestDatabaseUrlTest {
         String value = TestDatabase.verifiedUrl("jdbc:postgresql://sample.neon.tech/ukh_demo_test?sslmode=require", false);
         assertTrue(value.contains("sslmode=verify-full&sslrootcert="));
     }
+
+    @Test
+    void rejectsUnownedOrSharedSchemaNamesFromCleanup() {
+        assertFalse(TestDatabase.isOwnedSchemaName(null));
+        assertFalse(TestDatabase.isOwnedSchemaName("public"));
+        assertFalse(TestDatabase.isOwnedSchemaName("pg_catalog"));
+        assertFalse(TestDatabase.isOwnedSchemaName("test_00000000000000000000000000000000"));
+    }
 }
