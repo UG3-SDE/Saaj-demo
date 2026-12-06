@@ -38,6 +38,25 @@ The campus animations, public and authenticated route trees are under
 `frontend/`. The frontend keeps its original notices in `frontend/docs/ATTRIBUTION.md`
 and its disclosure in `frontend/AI_USAGE.md`.
 
+### Identity and recovery
+
+Spring stores the authenticated identity in a server-side HTTP session. The
+browser receives an HTTP-only, same-site cookie. Production configuration
+requires HTTPS for that cookie. The loopback-only `dev` profile allows HTTP
+during local development. State-changing API calls obtain a CSRF token from
+`GET /api/auth/csrf` and send it in the returned header. Login rotates the
+session ID and CSRF token. Password reset invalidates existing sessions.
+
+The development recovery sink writes private mail files to
+`.migration-work/mail/`. Open the reset link from the newest message for your
+synthetic account. Treat the local mail file as sensitive and delete it after
+use. Reset links expire after 20 minutes and can be used once. The development
+sink sends no external messages.
+
+Profile validation and the peer projection adapt SAAJ PR #59 (`bb3d6da`,
+sinaahmad045). The US-02 model regression tests come from SAAJ PR #63
+(`43e90b5`, sinaahmad045). Credentials remain in the account storage layer.
+
 ### Schema and migrations
 
 Flyway manages the schema and Hibernate validates the mappings. Test migrations

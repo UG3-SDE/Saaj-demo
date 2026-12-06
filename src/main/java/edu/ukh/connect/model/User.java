@@ -24,6 +24,7 @@ public class User {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long userId;
+    private static final int MAX_DISPLAY_NAME_LENGTH = 50;
     private String displayName;
 
     /**
@@ -78,9 +79,9 @@ public class User {
      */
     public void setDisplayName(String displayName) {
 
-        if (displayName == null || displayName.isBlank()) {
+        if (displayName == null || displayName.isBlank() || displayName.trim().length() > MAX_DISPLAY_NAME_LENGTH) {
             throw new IllegalArgumentException(
-                "Display name cannot be empty."
+                "Display name must contain 1 to 50 characters."
             );
         }
         this.displayName = displayName.trim();
