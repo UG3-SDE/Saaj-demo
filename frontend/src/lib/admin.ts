@@ -1,4 +1,4 @@
-import { apiRequest, type PageResponse } from './api'
+import { apiRequest, collectPages } from './api'
 import {
   mapClubDto,
   mapNoticeDto,
@@ -54,16 +54,16 @@ export async function fetchAdminStudents(
   search = '',
   signal?: AbortSignal,
 ): Promise<{ id: string; display_name: string }[]> {
-  const page = await apiRequest<PageResponse<PersonDto>>(
+  const items = await collectPages<PersonDto>(
     `/api/admin/students?search=${encodeURIComponent(search)}&size=100`,
     { signal },
   )
-  return page.items.map((p) => ({ id: p.id, display_name: p.displayName }))
+  return items.map((p) => ({ id: p.id, display_name: p.displayName }))
 }
 
 export async function fetchAdminClubs(signal?: AbortSignal): Promise<Club[]> {
-  const page = await apiRequest<PageResponse<ClubViewDto>>('/api/admin/clubs?size=100', { signal })
-  return page.items.map(mapClubDto)
+  const items = await collectPages<ClubViewDto>('/api/admin/clubs?size=100', { signal })
+  return items.map(mapClubDto)
 }
 
 export async function adminCreateClub(params: {
@@ -123,8 +123,8 @@ export async function adminRemoveLeader(clubId: string, studentId: string): Prom
 }
 
 export async function fetchAdminAnnouncements(signal?: AbortSignal): Promise<Announcement[]> {
-  const page = await apiRequest<PageResponse<NoticeDto>>('/api/admin/announcements?size=50', { signal })
-  return page.items.map(mapNoticeDto)
+  const items = await collectPages<NoticeDto>('/api/admin/announcements?size=50', { signal })
+  return items.map(mapNoticeDto)
 }
 
 export async function adminHideAnnouncement(id: string, reason: string): Promise<void> {
@@ -135,10 +135,10 @@ export async function adminHideAnnouncement(id: string, reason: string): Promise
 }
 
 export async function fetchAdminStudyGroups(signal?: AbortSignal): Promise<StudyGroup[]> {
-  const page = await apiRequest<PageResponse<GroupViewDto>>('/api/admin/study-groups?size=50', {
+  const items = await collectPages<GroupViewDto>('/api/admin/study-groups?size=50', {
     signal,
   })
-  return page.items.map(mapGroupDto)
+  return items.map(mapGroupDto)
 }
 
 export async function adminCancelStudyGroup(id: string, reason: string): Promise<StudyGroup> {

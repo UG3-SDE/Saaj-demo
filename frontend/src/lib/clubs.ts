@@ -1,4 +1,4 @@
-import { apiRequest, extractErrorMessage, type PageResponse } from './api'
+import { apiRequest, extractErrorMessage, collectPages } from './api'
 
 export const OFFICIAL_DEMO_CATEGORIES = [
   'Movie',
@@ -115,16 +115,16 @@ export function errorMessage(e: unknown, fallback: string): string {
  * Loads all clubs visible to the signed-in caller (including archived clubs for admins and historical members).
  */
 export async function listClubs(signal?: AbortSignal): Promise<Club[]> {
-  const page = await apiRequest<PageResponse<ClubViewDto>>('/api/clubs?scope=all&size=100', { signal })
-  return page.items.map(mapClubDto)
+  const items = await collectPages<ClubViewDto>('/api/clubs?scope=all&size=100', { signal })
+  return items.map(mapClubDto)
 }
 
 /**
  * Loads strictly active (`archived == false`) clubs for the student Club Discovery Directory (US-03 AC2).
  */
 export async function listActiveClubs(signal?: AbortSignal): Promise<Club[]> {
-  const page = await apiRequest<PageResponse<ClubViewDto>>('/api/clubs?scope=active&size=100', { signal })
-  return page.items.map(mapClubDto).filter((c) => !c.archived_at)
+  const items = await collectPages<ClubViewDto>('/api/clubs?scope=active&size=100', { signal })
+  return items.map(mapClubDto).filter((c) => !c.archived_at)
 }
 
 /** Pure helper: search by club name or category, filter by category, optionally include archived. */
@@ -189,11 +189,11 @@ export async function fetchAnnouncements(
   clubId: string,
   signal?: AbortSignal,
 ): Promise<Announcement[]> {
-  const page = await apiRequest<PageResponse<NoticeDto>>(
+  const items = await collectPages<NoticeDto>(
     `/api/clubs/${encodeURIComponent(clubId)}/announcements?size=50`,
     { signal },
   )
-  return page.items.map(mapNoticeDto)
+  return items.map(mapNoticeDto)
 }
 
 export async function createAnnouncement(clubId: string, title: string, body: string): Promise<void> {

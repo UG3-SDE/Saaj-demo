@@ -1,4 +1,4 @@
-import { ApiError, apiRequest, type PageResponse } from './api'
+import { ApiError, apiRequest, collectPages } from './api'
 import { mapClubDto, mapNoticeDto, type Club, type ClubViewDto, type DashboardAnnouncement, type NoticeDto, type Person } from './clubs'
 import { baghdadInputToIso } from './time'
 
@@ -131,8 +131,8 @@ export function filterStudyGroups(groups: StudyGroup[], filters: GroupFilters): 
 }
 
 export async function listStudyGroups(signal?: AbortSignal): Promise<StudyGroup[]> {
-  const page = await apiRequest<PageResponse<GroupViewDto>>('/api/study-groups?size=100', { signal })
-  return page.items.map(mapGroupDto)
+  const items = await collectPages<GroupViewDto>('/api/study-groups?size=100', { signal })
+  return items.map(mapGroupDto)
 }
 
 export async function getStudyGroup(id: string, signal?: AbortSignal): Promise<StudyGroup | null> {
@@ -152,11 +152,11 @@ export async function fetchGroupParticipants(
   groupId: string,
   signal?: AbortSignal,
 ): Promise<Person[]> {
-  const page = await apiRequest<PageResponse<PersonDto>>(
+  const items = await collectPages<PersonDto>(
     `/api/study-groups/${encodeURIComponent(groupId)}/participants?size=100`,
     { signal },
   )
-  return page.items.map((r) => ({
+  return items.map((r) => ({
     user_id: r.id,
     display_name: r.displayName,
   }))

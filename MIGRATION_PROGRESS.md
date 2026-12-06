@@ -234,3 +234,7 @@ The prior runs used `-o -Dmaven.repo.local="$PWD/.migration-work/m2"` (populated
 ## Resumed checkpoint — returning users and frontend CI
 
 Resumed from clean dc48db2. The 33 passing Java Surefire cases and unchanged backend since 3bbcc5d establish the recorded Phase 4 gate. The SDK, runtime adapters and hosted suites are absent. Returning authenticated visitors now redirect from the public root before mounting the campus animation. Anonymous landing tests wait for session restoration. Typecheck, 52/52 Vitest tests and Vite production build passed locally. CI now includes Node 24, locked install, typecheck, tests and build. Remote CI has not run. Next verify real browser workflows on an owned test schema, package and test the SPA, and update development instructions. Historical schema inventory remains unverified.
+
+### Directory pagination checkpoint
+
+Club, group, participant, announcement and admin lists now follow the REST hasMore flag before applying the existing UI filters. Each HTTP request retains its bounded page size. Typecheck, 53 Vitest cases and the Vite production build passed. The live walkthrough exposed a separate default study-group SQL failure that the earlier 33-case Java gate missed. Verify the repaired query, then repeat the same-origin administrator and student walkthrough.

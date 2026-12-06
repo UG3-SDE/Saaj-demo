@@ -168,6 +168,18 @@ export async function apiRequest<T = void>(
   return JSON.parse(text) as T
 }
 
+/** Collect the bounded pages used by the existing client-side directory filters. */
+export async function collectPages<T>(path: string, options: Pick<RequestOptions, 'signal'> = {}): Promise<T[]> {
+  const rows: T[] = []
+  const separator = path.includes('?') ? '&' : '?'
+  for (let page = 0; ; page++) {
+    const url = page === 0 ? path : `${path}${separator}page=${page}`
+    const result = await apiRequest<PageResponse<T>>(url, options)
+    rows.push(...result.items)
+    if (!result.hasMore) return rows
+  }
+}
+
 export function extractErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ApiError && err.message) {
     return err.message

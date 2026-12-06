@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import {
   ApiError,
   apiRequest,
+  collectPages,
   invalidateCsrfToken,
   setUnauthorizedListener,
 } from '../src/lib/api'
@@ -26,6 +27,16 @@ describe('Centralized REST API client (api.ts)', () => {
     invalidateCsrfToken()
     setUnauthorizedListener(null)
     vi.restoreAllMocks()
+  })
+
+  it('keeps directory filters and requests subsequent pages until hasMore clears', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(200, { items: ['first'], hasMore: true }))
+      .mockResolvedValueOnce(jsonResponse(200, { items: ['last'], hasMore: false }))
+    expect(await collectPages('/api/clubs?scope=active&size=1')).toEqual(['first', 'last'])
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      '/api/clubs?scope=active&size=1', '/api/clubs?scope=active&size=1&page=1',
+    ])
   })
 
   it('fetches CSRF token before mutating requests and sends credentials: same-origin', async () => {
