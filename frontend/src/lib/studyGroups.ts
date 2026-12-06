@@ -2,7 +2,7 @@ import { ApiError, apiRequest, collectPages } from './api'
 import { mapClubDto, mapNoticeDto, type Club, type ClubViewDto, type DashboardAnnouncement, type NoticeDto, type Person } from './clubs'
 import { baghdadInputToIso } from './time'
 
-export type DerivedStatus = 'available' | 'full' | 'past' | 'cancelled'
+export type DerivedStatus = 'available' | 'full' | 'past' | 'cancelled' | 'archived'
 
 export interface StudyGroup {
   id: string
@@ -16,7 +16,7 @@ export interface StudyGroup {
   organizer_name: string
   club_id: string | null
   club_name: string | null
-  status: 'scheduled' | 'cancelled'
+  status: 'scheduled' | 'cancelled' | 'archived'
   raw_status?: string
   member_count: number
   is_member: boolean
@@ -61,8 +61,7 @@ export interface GroupFilters {
 }
 
 export function mapGroupDto(dto: GroupViewDto): StudyGroup {
-  const normalizedStatus: 'scheduled' | 'cancelled' =
-    dto.status === 'CANCELLED' ? 'cancelled' : 'scheduled'
+  const lifecycle: Record<string, StudyGroup['status']> = { OPEN: 'scheduled', CANCELLED: 'cancelled', ARCHIVED: 'archived' }
   return {
     id: dto.id,
     title: dto.title,
@@ -75,7 +74,7 @@ export function mapGroupDto(dto: GroupViewDto): StudyGroup {
     organizer_name: dto.organizerName,
     club_id: dto.clubId,
     club_name: dto.clubName,
-    status: normalizedStatus,
+    status: lifecycle[dto.status] ?? 'archived',
     raw_status: dto.status,
     member_count: dto.memberCount,
     is_member: dto.member,
@@ -90,6 +89,7 @@ export function deriveGroupStatus(group: {
   member_count: number
   capacity: number
 }): DerivedStatus {
+  if (group.status.toLowerCase() === 'archived') return 'archived'
   if (group.status === 'cancelled' || group.status === 'CANCELLED') return 'cancelled'
   if (new Date(group.meeting_at).getTime() < Date.now()) return 'past'
   if (group.member_count >= group.capacity) return 'full'
@@ -104,6 +104,7 @@ export function filterStudyGroups(groups: StudyGroup[], filters: GroupFilters): 
   return groups.filter((g) => {
     const derived = deriveGroupStatus(g)
 
+    if (derived === 'archived') return false
     if (tab === 'upcoming' && (derived === 'past' || derived === 'cancelled')) return false
     if (tab === 'past' && derived !== 'past') return false
     if (tab === 'cancelled' && derived !== 'cancelled') return false

@@ -21,6 +21,12 @@ const mockGroup = (overrides: Partial<StudyGroup>): StudyGroup => ({
 })
 
 describe('deriveGroupStatus', () => {
+  it('keeps archived groups out of student discovery even when their meeting is in the future', () => {
+    const archived = mockGroup({ status: 'archived' })
+    expect(deriveGroupStatus(archived)).toBe('archived')
+    expect(filterStudyGroups([archived], {})).toEqual([])
+  })
+
   it('returns cancelled when status is cancelled', () => {
     const g = mockGroup({ status: 'cancelled' })
     expect(deriveGroupStatus(g)).toBe('cancelled')

@@ -211,3 +211,7 @@ The campus overview now moves focus inside the dialog, cycles it and restores it
 ### Same-origin routing and restart checkpoint
 
 Removed the superseded Thymeleaf demo and moved the compiled Vite site into Spring Boot static resources. Existing history retains the original templates and authors. All three SpaRoutingTest cases passed (including refresh, assets and JSON authentication errors). PersistenceRestartTest passed after restarting Spring on the same schema, signing in over HTTP and reading the persisted club via the REST directory. Development startup and verification commands are in README.md. The development URL guard was exercised with the Maven launch mocked, without a development database connection. Next finish the expanded browser suite on both origins and the full Maven regression gate.
+
+### Archived study groups
+
+The frontend preserves the archived state returned by Spring, suppresses inactive controls and excludes archived sessions from student discovery. Previously a future archived session could be labelled available to an administrator. Typecheck, all 54 Vitest cases and the Vite production build passed. The expanded database-backed browser walkthrough is the remaining integration gate.

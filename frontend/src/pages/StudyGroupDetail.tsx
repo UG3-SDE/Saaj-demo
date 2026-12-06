@@ -71,7 +71,7 @@ export default function StudyGroupDetail() {
     )
   }
 
-  const canManage = group.is_organizer
+  const canManage = group.is_organizer && group.status === 'scheduled'
 
   async function handleCancelGroup() {
     if (!confirm('Are you sure you want to cancel this study group?')) return
