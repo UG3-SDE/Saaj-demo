@@ -1,5 +1,6 @@
-import { supabase } from './supabase'
-import type { Person } from './clubs'
+import { ApiError, apiRequest, type PageResponse } from './api'
+import { mapClubDto, mapNoticeDto, type Club, type ClubViewDto, type DashboardAnnouncement, type NoticeDto, type Person } from './clubs'
+import { baghdadInputToIso } from './time'
 
 export type DerivedStatus = 'available' | 'full' | 'past' | 'cancelled'
 
@@ -16,9 +17,39 @@ export interface StudyGroup {
   club_id: string | null
   club_name: string | null
   status: 'scheduled' | 'cancelled'
+  raw_status?: string
   member_count: number
   is_member: boolean
   is_organizer: boolean
+}
+
+export interface GroupViewDto {
+  id: string
+  title: string
+  topic: string
+  description: string
+  meetingAt: string
+  location: string
+  capacity: number
+  organizerId: string
+  organizerName: string
+  clubId: string | null
+  clubName: string | null
+  status: string
+  memberCount: number
+  member: boolean
+  organizer: boolean
+}
+
+interface PersonDto {
+  id: string
+  displayName: string
+}
+
+interface DashboardDto {
+  joinedClubs: ClubViewDto[]
+  upcomingGroups: GroupViewDto[]
+  recentAnnouncements: NoticeDto[]
 }
 
 export interface GroupFilters {
@@ -29,6 +60,29 @@ export interface GroupFilters {
   tab?: 'upcoming' | 'past' | 'cancelled'
 }
 
+export function mapGroupDto(dto: GroupViewDto): StudyGroup {
+  const normalizedStatus: 'scheduled' | 'cancelled' =
+    dto.status === 'CANCELLED' ? 'cancelled' : 'scheduled'
+  return {
+    id: dto.id,
+    title: dto.title,
+    topic: dto.topic,
+    description: dto.description ?? '',
+    meeting_at: dto.meetingAt,
+    location: dto.location,
+    capacity: dto.capacity,
+    organizer_id: dto.organizerId,
+    organizer_name: dto.organizerName,
+    club_id: dto.clubId,
+    club_name: dto.clubName,
+    status: normalizedStatus,
+    raw_status: dto.status,
+    member_count: dto.memberCount,
+    is_member: dto.member,
+    is_organizer: dto.organizer,
+  }
+}
+
 /** Pure helper to derive lifecycle status without contradictory stored states */
 export function deriveGroupStatus(group: {
   status: string
@@ -36,7 +90,7 @@ export function deriveGroupStatus(group: {
   member_count: number
   capacity: number
 }): DerivedStatus {
-  if (group.status === 'cancelled') return 'cancelled'
+  if (group.status === 'cancelled' || group.status === 'CANCELLED') return 'cancelled'
   if (new Date(group.meeting_at).getTime() < Date.now()) return 'past'
   if (group.member_count >= group.capacity) return 'full'
   return 'available'
@@ -50,56 +104,61 @@ export function filterStudyGroups(groups: StudyGroup[], filters: GroupFilters): 
   return groups.filter((g) => {
     const derived = deriveGroupStatus(g)
 
-    // Primary tab filtering
     if (tab === 'upcoming' && (derived === 'past' || derived === 'cancelled')) return false
     if (tab === 'past' && derived !== 'past') return false
     if (tab === 'cancelled' && derived !== 'cancelled') return false
 
-    // Topic filter
     if (filters.topic && g.topic !== filters.topic) return false
 
-    // Club association filter
     if (filters.clubId) {
       if (filters.clubId === 'independent' && g.club_id !== null) return false
       if (filters.clubId !== 'independent' && g.club_id !== filters.clubId) return false
     }
 
-    // Availability space filter
     if (filters.availability && filters.availability !== 'all') {
       if (derived !== filters.availability) return false
     }
 
-    // Search query matching title or topic
     if (q) {
       const matchTitle = g.title.toLowerCase().includes(q)
       const matchTopic = g.topic.toLowerCase().includes(q)
-      if (!matchTitle && !matchTopic) return false
+      const matchLocation = g.location.toLowerCase().includes(q)
+      if (!matchTitle && !matchTopic && !matchLocation) return false
     }
 
     return true
   })
 }
 
-export async function listStudyGroups(): Promise<StudyGroup[]> {
-  const { data, error } = await supabase.rpc('list_study_groups')
-  if (error) throw error
-  return (data ?? []) as StudyGroup[]
+export async function listStudyGroups(signal?: AbortSignal): Promise<StudyGroup[]> {
+  const page = await apiRequest<PageResponse<GroupViewDto>>('/api/study-groups?size=100', { signal })
+  return page.items.map(mapGroupDto)
 }
 
-export async function getStudyGroup(id: string): Promise<StudyGroup | null> {
-  const groups = await listStudyGroups()
-  return groups.find((g) => g.id === id) ?? null
+export async function getStudyGroup(id: string, signal?: AbortSignal): Promise<StudyGroup | null> {
+  if (!/^[1-9]\d{0,18}$/.test(id)) return null
+  try {
+    const dto = await apiRequest<GroupViewDto>(`/api/study-groups/${encodeURIComponent(id)}`, { signal })
+    return mapGroupDto(dto)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null
+    }
+    throw err
+  }
 }
 
-export async function fetchGroupParticipants(groupId: string): Promise<Person[]> {
-  const { data, error } = await supabase
-    .from('study_group_members')
-    .select('user_id, profiles(display_name)')
-    .eq('group_id', groupId)
-  if (error) throw error
-  return (data ?? []).map((r: any) => ({
-    user_id: r.user_id,
-    display_name: r.profiles?.display_name ?? 'Student',
+export async function fetchGroupParticipants(
+  groupId: string,
+  signal?: AbortSignal,
+): Promise<Person[]> {
+  const page = await apiRequest<PageResponse<PersonDto>>(
+    `/api/study-groups/${encodeURIComponent(groupId)}/participants?size=100`,
+    { signal },
+  )
+  return page.items.map((r) => ({
+    user_id: r.id,
+    display_name: r.displayName,
   }))
 }
 
@@ -112,17 +171,19 @@ export async function createStudyGroup(params: {
   capacity: number
   clubId?: string | null
 }): Promise<string> {
-  const { data, error } = await supabase.rpc('create_study_group', {
-    p_title: params.title,
-    p_topic: params.topic,
-    p_description: params.description ?? '',
-    p_meeting_at: params.meetingAt,
-    p_location: params.location,
-    p_capacity: params.capacity,
-    p_club_id: params.clubId || null,
+  const created = await apiRequest<GroupViewDto>('/api/study-groups', {
+    method: 'POST',
+    body: {
+      title: params.title,
+      topic: params.topic,
+      description: params.description ?? '',
+      meetingAt: baghdadInputToIso(params.meetingAt),
+      location: params.location,
+      capacity: params.capacity,
+      clubId: params.clubId || null,
+    },
   })
-  if (error) throw error
-  return data as string
+  return created.id
 }
 
 export async function updateStudyGroupDetails(params: {
@@ -134,34 +195,65 @@ export async function updateStudyGroupDetails(params: {
   location: string
   capacity: number
 }): Promise<void> {
-  const { error } = await supabase.rpc('update_study_group_details', {
-    p_group: params.groupId,
-    p_title: params.title,
-    p_topic: params.topic,
-    p_description: params.description ?? '',
-    p_meeting_at: params.meetingAt,
-    p_location: params.location,
-    p_capacity: params.capacity,
+  await apiRequest<GroupViewDto>(`/api/study-groups/${encodeURIComponent(params.groupId)}`, {
+    method: 'PUT',
+    body: {
+      title: params.title,
+      topic: params.topic,
+      description: params.description ?? '',
+      meetingAt: baghdadInputToIso(params.meetingAt),
+      location: params.location,
+      capacity: params.capacity,
+    },
   })
-  if (error) throw error
 }
 
 export async function joinStudyGroup(groupId: string): Promise<void> {
-  const { error } = await supabase.rpc('join_study_group', { p_group: groupId })
-  if (error) throw error
+  await apiRequest(`/api/study-groups/${encodeURIComponent(groupId)}/join`, { method: 'POST' })
 }
 
 export async function leaveStudyGroup(groupId: string): Promise<void> {
-  const { error } = await supabase.rpc('leave_study_group', { p_group: groupId })
-  if (error) throw error
+  await apiRequest(`/api/study-groups/${encodeURIComponent(groupId)}/leave`, { method: 'POST' })
 }
 
 export async function cancelStudyGroup(groupId: string): Promise<void> {
-  const { error } = await supabase.rpc('cancel_study_group', { p_group: groupId })
-  if (error) throw error
+  await apiRequest(`/api/study-groups/${encodeURIComponent(groupId)}/cancel`, { method: 'POST' })
 }
 
 export async function removeStudyGroupMember(groupId: string, userId: string): Promise<void> {
-  const { error } = await supabase.rpc('remove_study_group_member', { p_group: groupId, p_user: userId })
-  if (error) throw error
+  await apiRequest(
+    `/api/study-groups/${encodeURIComponent(groupId)}/participants/${encodeURIComponent(userId)}`,
+    { method: 'DELETE' },
+  )
+}
+
+export async function fetchStudentDashboard(
+  announcementLimit = 4,
+  signal?: AbortSignal,
+): Promise<{
+  clubs: Club[]
+  upcomingGroups: StudyGroup[]
+  announcements: DashboardAnnouncement[]
+}> {
+  const dto = await apiRequest<DashboardDto>(
+    `/api/dashboard?announcementLimit=${encodeURIComponent(String(announcementLimit))}`,
+    { signal },
+  )
+  return {
+    clubs: dto.joinedClubs.map(mapClubDto),
+    upcomingGroups: dto.upcomingGroups.map(mapGroupDto),
+    announcements: dto.recentAnnouncements.map((n) => {
+      const mapped = mapNoticeDto(n)
+      return {
+        id: mapped.id,
+        club_id: n.clubId,
+        club_name: n.clubName,
+        author_id: mapped.author_id,
+        author_name: mapped.author_name ?? 'Club Leader',
+        title: mapped.title,
+        body: mapped.body,
+        created_at: mapped.created_at,
+      }
+    }),
+  }
 }

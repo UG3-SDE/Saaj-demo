@@ -6,13 +6,22 @@ export function useStudyGroups() {
   const [error, setError] = useState('')
 
   const load = useCallback(() => {
+    const controller = new AbortController()
     setError('')
-    listStudyGroups()
-      .then(setGroups)
-      .catch(() => setError('Could not load study groups. Check your connection.'))
+    listStudyGroups(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setGroups(items)
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setError('Could not load study groups. Check your connection.')
+      })
+    return () => controller.abort()
   }, [])
 
-  useEffect(load, [load])
-  return { groups, error, reload: load }
+  useEffect(() => {
+    const cleanup = load()
+    return cleanup
+  }, [load])
+  return { groups, error, reload: () => { load() } }
 }
-

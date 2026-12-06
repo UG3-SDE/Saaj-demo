@@ -17,6 +17,7 @@ import {
 } from '../lib/clubs'
 import { announcementSchema, clubDescriptionSchema } from '../lib/schemas'
 import { formatBaghdad } from '../lib/time'
+import { useAuth } from '../lib/auth'
 import { useClubs } from '../lib/useClubs'
 import { listStudyGroups, type StudyGroup } from '../lib/studyGroups'
 import { GroupCard } from '../components/studyGroups'
@@ -340,13 +341,14 @@ function EditDescription({ club, onSaved }: { club: Club; onSaved: () => void })
       </Field>
       <Field
         id="description"
-        label="Full description (max 2000 characters)"
+        label="Full description (max 500 characters)"
         error={errors.description}
       >
         <textarea
           id="description"
           name="description"
           rows={5}
+          maxLength={500}
           defaultValue={club.description}
           className={inputCls}
           aria-invalid={!!errors.description}
@@ -361,6 +363,7 @@ function EditDescription({ club, onSaved }: { club: Club; onSaved: () => void })
 
 export default function ClubDetail() {
   const { id } = useParams()
+  const { isAdmin } = useAuth()
   const { clubs, error, reload } = useClubs()
   const [leaders, setLeaders] = useState<Person[]>([])
   const [relatedGroups, setRelatedGroups] = useState<StudyGroup[]>([])
@@ -444,7 +447,7 @@ export default function ClubDetail() {
         </div>
       </header>
 
-      {club.is_member ? (
+      {club.is_member || isAdmin ? (
         <Announcements club={club} />
       ) : (
         <p className="mt-8 rounded-lg border border-dashed border-slate-300 bg-white p-4 text-sm">

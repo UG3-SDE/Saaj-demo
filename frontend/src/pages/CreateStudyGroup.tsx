@@ -4,6 +4,7 @@ import { Field, Notice, btnCls, inputCls } from '../components/ui'
 import { listClubs, type Club, errorMessage } from '../lib/clubs'
 import { studyGroupSchema } from '../lib/schemas'
 import { createStudyGroup } from '../lib/studyGroups'
+import { baghdadInputToIso } from '../lib/time'
 
 export default function CreateStudyGroup() {
   const navigate = useNavigate()
@@ -50,7 +51,7 @@ export default function CreateStudyGroup() {
         title: parsed.data.title,
         topic: parsed.data.topic,
         description: parsed.data.description,
-        meetingAt: new Date(parsed.data.meetingAt).toISOString(),
+        meetingAt: baghdadInputToIso(parsed.data.meetingAt),
         location: parsed.data.location,
         capacity: parsed.data.capacity,
         clubId: parsed.data.clubId || null,
@@ -101,7 +102,7 @@ export default function CreateStudyGroup() {
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="meetingAt" label="Meeting Date & Time" error={errors.meetingAt}>
+          <Field id="meetingAt" label="Meeting Date & Time (Asia/Baghdad)" error={errors.meetingAt}>
             <input
               id="meetingAt"
               name="meetingAt"

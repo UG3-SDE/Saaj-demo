@@ -4,23 +4,11 @@ import { Loading } from '../components/ProtectedRoute'
 import { GroupJoinLeaveButton } from '../components/studyGroups'
 import { Notice } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { listClubs, type Club } from '../lib/clubs'
+import type { Club, DashboardAnnouncement } from '../lib/clubs'
 import { useMyProfile } from '../lib/profile'
-import { listStudyGroups, type StudyGroup } from '../lib/studyGroups'
-import { supabase } from '../lib/supabase'
+import { fetchStudentDashboard, type StudyGroup } from '../lib/studyGroups'
 import { ArrowRight, CalendarDays, Landmark, Megaphone, Plus, ChevronRight } from 'lucide-react'
 import { TIMEZONE, formatBaghdad } from '../lib/time'
-
-interface DashboardAnnouncement {
-  id: string
-  club_id: string
-  club_name: string
-  author_id: string
-  author_name: string
-  title: string
-  body: string
-  created_at: string
-}
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -36,16 +24,10 @@ export default function Dashboard() {
     setLoading(true)
     setError('')
     try {
-      const [allClubs, allGroups, annRes] = await Promise.all([
-        listClubs(),
-        listStudyGroups(),
-        supabase.rpc('get_dashboard_announcements', { p_limit: 4 }),
-      ])
-
-      if (annRes.error) throw annRes.error
-      setClubs(allClubs.filter((c) => c.is_member))
-      setGroups(allGroups)
-      setAnnouncements((annRes.data ?? []) as DashboardAnnouncement[])
+      const overview = await fetchStudentDashboard(4)
+      setClubs(overview.clubs.filter((c) => c.is_member))
+      setGroups(overview.upcomingGroups)
+      setAnnouncements(overview.announcements)
     } catch {
       setError('Some campus information could not be loaded.')
     } finally {
@@ -72,7 +54,7 @@ export default function Dashboard() {
     )
     .sort((a, b) => Date.parse(a.meeting_at) - Date.parse(b.meeting_at))
   const date = new Intl.DateTimeFormat('en-GB', { timeZone: TIMEZONE, dateStyle: 'full' })
-  const firstName = profile?.display_name?.trim().split(/\s+/)[0]
+  const firstName = (profile?.display_name || user?.displayName)?.trim().split(/\s+/)[0]
 
   return (
     <div className="campus-board">
@@ -168,7 +150,7 @@ export default function Dashboard() {
                                 minute: '2-digit',
                                 timeZone: TIMEZONE,
                               })}{' '}
-                              · {g.location}
+                              (Asia/Baghdad) · {g.location}
                             </p>
                           </div>
                           <GroupJoinLeaveButton group={g} onChanged={loadDashboard} />

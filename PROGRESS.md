@@ -6,12 +6,15 @@
 - **Current Technology Stack:**
   - **Backend:** Java 21 (Temurin 21.0.13.1), Maven 3.9.11, Spring Boot 3.4.5, Spring Security (server-side HTTP sessions + CSRF), Spring Data JPA / Hibernate 6.6.13.Final, JdbcTemplate, Flyway 11.19.1, pgJDBC 42.7.5.
   - **Database:** Neon PostgreSQL 18.7 (`ukh_demo_test` for isolated schema verification; `ukh_demo` gated on explicit user approval) over direct verified TLS (`sslmode=verify-full`).
-  - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, Framer Motion, React Router 7, Zod, Vitest, React Testing Library.
-- **Overall Implementation Status:** Phases 1–4 complete and verified; Phase 5 next; Phase 6 pending (prepare documentation only after Phase 5).
+  - **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS 4, Framer Motion, React Router 7, Zod, Vitest, React Testing Library (zero Supabase dependencies).
+- **Overall Implementation Status:** Phases 1–4 complete and verified; Phase 5A (React REST integration, Supabase removal, Vite proxy, and Vitest verification) complete and verified; Phase 5B (live browser E2E, Spring Boot SPA deep-link serving + Thymeleaf retirement, CI workflow & dev script) and Phase 6 documentation preparation remaining.
 - **Current Development Checkpoint:**
   - **Repository:** `/home/aland/Saaj-demo` (`origin` -> `https://github.com/UG3-SDE/Saaj-demo.git`, `upstream` push `DISABLED`).
   - **Branch:** `feature/fullstack-migration`.
-  - **Milestone:** Phase 4 backend REST APIs, V4 Flyway migration, and database correctness refinements verified with **33/33 passing Java tests** and **0 residual test schemas**.
+  - **Verified Milestones:**
+    - `88db708` — Phase 3 identity & private profiles.
+    - `3bbcc5d` — Phase 4 REST APIs, V4 Flyway migration, and DB/entity safety fixes (**33/33 Java tests passing**, 0 residual schemas).
+    - Latest `HEAD` — Phase 5A React REST integration & complete operational Supabase removal (**52/52 Vitest tests passing**, 0 skips, clean `tsc -b` & `vite build`).
 
 ---
 
@@ -20,11 +23,11 @@
 | Phase | Scope | Status | Gate / Milestone Notes |
 |---|---|---|---|
 | **Phase 1** | Repository integration & visual/test baselines | Completed | Merged into `Saaj-demo` `main` via PR #77 (`cd483e7`). Preserves SAAJ and Loxoshi Git histories and attributions. |
-| **Phase 2** | PostgreSQL 18 persistence & concurrency | Completed | Merged into `Saaj-demo` `main` (`cd483e7`). Flyway V1/V1.1/V2, Hibernate schema validation, row-locked seat allocation, isolated schema tests. |
+| **Phase 2** | PostgreSQL 18 persistence & concurrency | Completed | Merged into `Saaj-demo` `main` (`cd483e7`). Flyway V1/V1.1/V2, Hibernate validation, row-locked seat allocation, isolated schema tests. |
 | **Phase 3** | Authentication, sessions, recovery & profiles | Completed | Committed locally at `88db708`. Server-side sessions, CSRF, BCrypt, rate limiting, single-use SHA-256 reset tokens, private/peer student profiles. |
-| **Phase 4** | REST APIs, DB refinements & backend workflows | Completed | V4 migration, DB/entity fixes, full REST API contract (`ClubController`, `AnnouncementController`, `StudyGroupController`, `DashboardController`, `AdminController`), and 33 passing Java tests verified on PostgreSQL 18.7. |
-| **Phase 5** | React integration & operational Supabase removal | In Progress | Replace `@supabase/supabase-js` with typed REST client, proxy/SPA serving, frontend tests, browser E2E, and CI updates. |
-| **Phase 6** | Production readiness planning (do not execute yet) | Pending | Prepare security, load-testing, deployment, monitoring, backup, accessibility, and NFR-03 pilot readiness documentation after Phase 5. |
+| **Phase 4** | REST APIs, DB refinements & backend workflows | Completed | Committed locally at `3bbcc5d`. V4 migration, DB/entity fixes, full REST API contract, and 33/33 Java tests verified on PostgreSQL 18.7. |
+| **Phase 5** | React integration & operational Supabase removal | In Progress (Phase 5A Done; Phase 5B Next) | **Done:** Typed REST client, `@supabase/supabase-js` & `frontend/supabase/` & `rls.*.test.ts` removed, all React pages wired, Vite `/api` proxy, 52/52 Vitest tests & build verified. **Remaining:** Live browser E2E, Spring SPA static/deep-link serving + Thymeleaf retirement, CI & Fedora dev script. |
+| **Phase 6** | Production readiness planning (do not execute yet) | Pending | Document security, load-testing, deployment, monitoring, backup, accessibility, and NFR-03 pilot plan after Phase 5B. |
 
 ### Phase Checkboxes
 
@@ -32,7 +35,7 @@
 - [x] Phase 2 — PostgreSQL persistence
 - [x] Phase 3 — Authentication and profiles
 - [x] Phase 4 — REST APIs and database correctness refinements
-- [ ] Phase 5 — React integration and complete Supabase removal
+- [ ] Phase 5 — React integration and complete Supabase removal *(5A frontend rewrite, Supabase removal & Vitest suite complete; 5B browser E2E, SPA serving & CI update remaining)*
 - [ ] Phase 6 — Production readiness documentation (preparation only; execution requires separate approval)
 
 ---
@@ -40,79 +43,66 @@
 ## 3. Feature Tracker
 
 ### Authentication
-- [x] Backend registration (`POST /api/auth/register`) with BCrypt hashing and duplicate email rejection (`409`)
-- [x] Backend login (`POST /api/auth/login`) with session ID rotation and CSRF reset
-- [x] Session restoration (`GET /api/auth/session`) with role hints and credential-version revocation check
-- [x] Logout (`POST /api/auth/logout`) with server-side session invalidation
-- [x] Password recovery (`POST /api/auth/recovery`, `POST /api/auth/reset`) with SHA-256 hashed single-use 20-minute tokens and local `.migration-work/mail/` sink
-- [ ] Frontend AuthPages (`Login`, `Register`, `ForgotPassword`, `UpdatePassword`) and `CampusNav` logout wired to Spring Boot
+- [x] Backend registration, login, session restoration, logout, and password recovery (`/api/auth/**`)
+- [x] Frontend `AuthProvider`, `AuthPages` (`Login`, `Register` with auto-sign-in, `ForgotPassword`, `UpdatePassword` `#token=` reset), and `CampusNav` logout wired to Spring Boot without Supabase warnings
+- [ ] Live browser E2E verification of registration, login, session refresh, logout, and `.migration-work/mail/` password reset
 
 ### Student Profiles
-- [x] Self profile read (`GET /api/profiles/me`) with private account email
-- [x] Peer profile read (`GET /api/profiles/{id}`) hiding email and credentials (US-02, NFR-07)
-- [x] Transactional profile update (`PUT /api/profiles/me`) with course/interest validation and defensive copies
-- [ ] Frontend `Account`, `EditProfile`, and `StudentProfile` wired to Spring Boot REST APIs and server validation rules
+- [x] Backend self/peer profile endpoints (`/api/profiles/me`, `/api/profiles/{id}`) and transactional validation
+- [x] Frontend `Account`, `EditProfile`, and `StudentProfile` wired to Spring Boot REST APIs with aligned validation (`1..50` name, `1..100` department, years `1..6`, max `20` courses/interests of `1..50` chars, decimal `Long` IDs)
+- [ ] Live two-account browser E2E privacy verification
 
 ### Clubs
-- [x] Domain model and `ClubService` for active club discovery, join/leave, leader leave block (US-04 AC4), and leader edits
-- [x] `Club.restore()` and `AdminService.restoreClub()`
-- [x] `shortDescription` support in `Club`, `ClubService`, `AdminService`, and `V4` migration
-- [x] Student existence validation before joining a club or assigning leadership
-- [x] Stable `Club.equals()` / `Club.hashCode()` for transient JPA entities and `@Fetch(FetchMode.SUBSELECT)` collection fetching
-- [x] Club REST endpoints (`GET /api/clubs`, `GET /api/clubs/{id}`, `GET /api/clubs/{id}/leaders`, `POST /api/clubs/{id}/join`, `POST /api/clubs/{id}/leave`, `PUT /api/clubs/{id}/description`)
-- [ ] Frontend `Clubs`, `ClubDetail`, `MyClubs` wired to REST APIs (keeping US-11 deferred)
+- [x] Backend `Club`, `ClubService`, `ClubController`, JPA equality fix, `@Fetch(FetchMode.SUBSELECT)`, student existence check, and V4 `short_description`
+- [x] Frontend `Clubs`, `ClubDetail`, `MyClubs` wired to `/api/clubs/**` (keeping US-11 deferred)
+- [ ] Live browser E2E verification of club discovery, join/leave, and leader description edits
 
 ### Announcements
-- [x] `Announcement` entity, `AnnouncementRepository`, and V2 club/recency index
-- [x] Moderation hiding via `moderation_records`
-- [x] Author and update timestamps (`author_id`, `updated_at`) in `Announcement` and `V4`
-- [x] Announcement REST endpoints (`GET /api/clubs/{id}/announcements`, `POST /api/clubs/{id}/announcements`, `GET /api/announcements`, `PUT /api/announcements/{id}`, `DELETE /api/announcements/{id}` permanent delete for unmoderated posts)
-- [ ] Frontend club announcements and dashboard announcement feed wired to REST APIs
+- [x] Backend `Announcement`, `AnnouncementService`, `AnnouncementController`, V4 authorship/timestamps, and permanent leader deletion vs. audit-locked moderation hiding
+- [x] Frontend club announcement CRUD and dashboard feed wired to `/api/clubs/{id}/announcements` and `/api/announcements/{id}`
+- [ ] Live browser E2E verification of announcement publishing, editing, deletion, and visibility restrictions
 
 ### Study Groups
-- [x] `Group` entity and `GroupService` with pessimistic row locking (`FOR UPDATE`) for final-seat concurrency (US-08 AC2, NFR-02)
-- [x] `GroupService.removeParticipant()` / `removePortalParticipant()` under seat lock (US-10 AC4)
-- [x] Removed mutable `public void setId(Long)` on `Group`
-- [x] Student existence validation before group creation and joining
-- [x] Replaced in-memory `getAllGroups()` filtering and N+1 participant counts in `GroupService.searchGroups` with indexed SQL filtering
-- [x] Persisted `title` and `description` on `study_groups` with Asia/Baghdad `+03:00` timestamp handling
-- [x] Study group REST endpoints (`GET /api/study-groups`, `GET /api/study-groups/{id}`, `GET /api/study-groups/{id}/participants`, `POST /api/study-groups`, `PUT /api/study-groups/{id}`, `POST /api/study-groups/{id}/{join,leave,cancel}`, `DELETE /api/study-groups/{id}/participants/{studentId}`)
-- [ ] Frontend `StudyGroups`, `StudyGroupDetail`, `CreateStudyGroup`, `MyStudyGroups` wired to REST APIs
+- [x] Backend `Group` (`setId` removed), `GroupService` (SQL filtering + row-locked seat allocation + organizer participant removal), and `StudyGroupController`
+- [x] Frontend `StudyGroups`, `StudyGroupDetail`, `CreateStudyGroup`, `MyStudyGroups` wired to `/api/study-groups/**` with explicit `Asia/Baghdad` (`+03:00`) wall-time anchoring (`baghdadInputToIso`)
+- [ ] Live browser E2E verification of group creation, participation, roster privacy, and organizer controls
 
 ### Dashboards
-- [x] Personalized student dashboard REST endpoint (`GET /api/dashboard`) returning joined clubs, upcoming personal study groups, and recent visible announcements
-- [ ] Frontend `Dashboard` and `LeaderDashboard` wired to Spring Boot REST APIs
+- [x] Backend `GET /api/dashboard` aggregation endpoint
+- [x] Frontend `Dashboard` and `LeaderDashboard` wired to Spring Boot REST APIs
+- [ ] Live browser E2E verification of personalized dashboard states
 
 ### Administration
-- [x] `AdminService` governance (create/edit/archive/restore club, assign/remove leader) and direct moderation (hide announcement, cancel/archive group) with audit log
-- [x] Admin REST endpoints (`/api/admin/{counts,students,clubs,announcements,study-groups,moderation}` and moderation/leadership actions)
-- [ ] Frontend `AdminDashboard` wired to REST APIs, including leader revocation and direct announcement/group moderation controls (US-13, US-14)
+- [x] Backend `AdminService` and `AdminController` (`/api/admin/**`) enforcing server-side admin verification on every read and write
+- [x] Frontend `AdminDashboard` wired to `/api/admin/**`, including club create/edit/archive/restore, leader assign/revoke (`US-13`), and direct announcement/group moderation + audit log (`US-14`)
+- [ ] Live browser E2E verification of admin governance, moderation, and non-admin access denial
 
-### Frontend Integration
-- [ ] Centralized typed REST client (`api.ts`) with cookie credentials, CSRF token management, ProblemDetail error parsing, and 401 handling
-- [ ] Complete removal of `@supabase/supabase-js`, `src/lib/supabase.ts`, Supabase env vars/warnings, `frontend/supabase/`, and hosted `rls.*.test.ts` suites
-- [ ] Preservation of 3D/photographic campus landing experience, animations, responsive layouts, and reduced-motion fallbacks
+### Frontend Integration & Supabase Removal
+- [x] Centralized typed REST client (`frontend/src/lib/api.ts`) with cookie credentials, CSRF token management, `ProblemDetail` error parsing, `AbortSignal`, and 401 session-expiration handling
+- [x] Complete removal of `@supabase/supabase-js` (`package.json` & `package-lock.json`), `frontend/src/lib/supabase.ts`, `frontend/.env.example`, `frontend/supabase/`, and hosted `rls.*.test.ts` suites
+- [x] Zero operational Supabase strings in `frontend/src`, `frontend/dist`, `package.json`, and `package-lock.json`
+- [x] Preserved 3D/photographic campus landing experience, animations, responsive components, and reduced-motion fallbacks
 
 ### Database
-- [x] Flyway `V1`, `V1.1`, `V2`, `V3`, and `V4__portal_fields_and_indexes.sql` verified on Neon PostgreSQL 18.7
-- [x] Hardened `TestDatabase` / `DatabaseTest` temporary schema tracking (`OWNED_SCHEMAS` + shutdown hook); verified 6 schemas created and 0 remaining after full suite
-- [ ] Present `ukh_demo` development database initialization plan for explicit user approval (do not run without approval)
+- [x] Flyway `V1`, `V1.1`, `V2`, `V3`, and `V4` verified on Neon PostgreSQL 18.7 (`ukh_demo_test`)
+- [x] Hardened `TestDatabase` / `DatabaseTest` temporary schema tracking (`OWNED_SCHEMAS` + shutdown hook); 0 residual schemas
+- [ ] Present `ukh_demo` development database initialization plan for explicit user approval after Phase 5B browser E2E passes
 
 ### Security
-- [x] Server-side HTTP sessions (`HttpOnly`, `SameSite=Lax`, `Secure` outside `dev`), session fixation protection, CSRF token enforcement
-- [x] Per-IP rate limiting on auth endpoints and non-enumerating password recovery
-- [x] End-to-end backend authorization tests (`PortalApiIntegrationTest` + `IdentityIntegrationTest`) covering all role boundaries, CSRF, spoofing rejection, email/roster privacy, and 5-way concurrent HTTP seat claims
+- [x] Server-side HTTP sessions, session ID rotation, CSRF enforcement, BCrypt, SHA-256 single-use recovery tokens, rate limiting, role/ownership validation, and 5-way HTTP seat-contention verification
+- [x] Frontend CSRF header handling and session-expiration state clearing
 
 ### Testing
-- [x] Backend Java verification suite: **33 tests passing, 0 failures, 0 errors, 0 skipped** (`mvn clean verify` on Neon `ukh_demo_test`)
-- [ ] Phase 5 frontend Vitest suite (replacing hosted Supabase RLS skips with updated REST unit/component tests)
-- [ ] Browser-based end-to-end verification across desktop (`1280px`) and mobile (`375px`) viewports with zero Supabase network requests
+- [x] Backend Java suite: **33 passed, 0 failed, 0 skipped** (`mvn clean verify` on `ukh_demo_test`)
+- [x] Frontend Vitest suite: **52 passed, 0 failed, 0 skipped** across 9 test files (`npm test`), plus clean `npm run typecheck` and `npm run build`
+- [ ] Browser E2E verification (`1280px` desktop & `375px` mobile) against `ukh_demo_test`
 
-### Deployment & Local Experience
-- [ ] Vite `/api` proxy for local development + Spring Boot static SPA serving & deep-link routing for same-origin builds
-- [ ] Reusable credential-free Fedora development helper script and updated `README.md`
-- [ ] Updated `.github/workflows/automated-tests.yml` running both Java 21 + PostgreSQL 18 and Node/npm frontend checks
-- [ ] Phase 6 production readiness specification documented (awaiting approval before execution)
+### Deployment, CI & Documentation
+- [x] Vite dev/preview `/api` proxy (`frontend/vite.config.ts`)
+- [ ] Spring Boot same-origin SPA static & deep-link serving (`SpaController`) + retirement of legacy Thymeleaf pages (`HomeController`, `templates/`) + `SpaRoutingTest` & `PersistenceRestartTest` HTTP update
+- [ ] Update `.github/workflows/automated-tests.yml` with Node 24 + frontend `npm ci`, `typecheck`, `test`, and `build`
+- [ ] Add credential-free Fedora local dev helper script and update `README.md` + `frontend/docs/*`
+- [ ] Document Phase 6 production-readiness plan
 
 ---
 
@@ -121,13 +111,13 @@
 | Verification Area | Current Recorded Status | Evidence / Notes |
 |---|---|---|
 | **Toolchain** | Verified | Temurin Java `21.0.13.1`, Maven `3.9.11`, Node `v24.22.3`, npm `11.19.1`. |
-| **Backend Tests (Java)** | **33 passed, 0 failed, 0 skipped** | `PersistenceRestartTest` (1), `TestDatabaseUrlTest` (7), `HomeControllerTest` (2), `IdentityIntegrationTest` (2), `PortalApiIntegrationTest` (3), `ClubTest` (3), `StudentProfileTest` (4), `StudentTest` (2), `AdminServiceTest` (4), `GroupServiceTest` (5). |
-| **Frontend Tests (Vitest)** | 45 passed, 43 skipped (pre-Phase 5 baseline) | To be updated in Phase 5 after removing `@supabase/supabase-js` and `rls.*.test.ts`. |
-| **REST Integration Tests** | **Passing** | `IdentityIntegrationTest` + `PortalApiIntegrationTest` exercise auth, profiles, clubs, announcements, study groups, dashboard, admin moderation, privacy, and 5-thread HTTP seat contention. |
-| **Browser End-to-End Tests** | Pending (Phase 5) | Will execute against Spring Boot + `ukh_demo_test` isolated schema across `1280px` and `375px`. |
-| **Database Verification** | **Passing** (`ukh_demo_test`) | PostgreSQL `18.7`, direct verified TLS (`verify-full`), Flyway V1–V4 + Hibernate `validate` clean, 6 run schemas created & 0 remaining. `ukh_demo` untouched. |
-| **Build Status** | Backend JAR packaged (`target/ukh-connect-0.1.0-SNAPSHOT.jar`) | Integrated frontend+backend production build pending Phase 5. |
-| **GitHub Actions CI** | Local workflow file inspected; frontend steps pending Phase 5 | Not executed on GitHub Actions (no remote push authorized). |
+| **Backend Tests (Java)** | **33 passed, 0 failed, 0 skipped** | Verified at `3bbcc5d` via `mvn clean verify` on Neon PostgreSQL 18.7 (`ukh_demo_test`). |
+| **Frontend Typecheck** | **Passing (0 errors)** | `npm --prefix frontend run typecheck` (`tsc -b --noEmit`). |
+| **Frontend Tests (Vitest)** | **52 passed, 0 failed, 0 skipped** | 9 test suites (`api.auth`, `campus.experience`, `clubs.phase1`, `clubs.unit`, `dashboard`, `login`, `profiles.phase1`, `studyGroups.unit`, `unit`). |
+| **Frontend Production Build** | **Passing** | `npm --prefix frontend run build` -> `frontend/dist/` built in 642ms; zero Supabase strings in bundle. (Vite notes a 522 kB main chunk optimization candidate for Phase 6.) |
+| **Browser End-to-End Tests** | Unexecuted (next step in Phase 5B) | To be run against Spring Boot + isolated `ukh_demo_test` schema across `1280px` and `375px`. |
+| **Database Verification** | **Passing** (`ukh_demo_test`) | PostgreSQL `18.7`, `sslmode=verify-full`, Flyway V1–V4 + Hibernate `validate` clean, 0 leaked `test_*` schemas. `ukh_demo` untouched. |
+| **GitHub Actions CI** | Unexecuted / pending Node step addition | Update `.github/workflows/automated-tests.yml` locally in Phase 5B; do not push without approval. |
 
 ---
 
@@ -138,31 +128,25 @@
 | 2026-12-06 | `f44e470` | Imported Loxoshi React frontend under `frontend/` with preserved commit history and attributions. |
 | 2026-12-06 | `6403142`, `2cd5747`, `cd483e7` | Integrated SAAJ PR #62 PostgreSQL persistence, verified isolated Neon PostgreSQL 18.7 schemas and concurrency, merged Phases 1–2 into `Saaj-demo` `main`. |
 | 2026-12-06 | `2e1774c`, `88db708` | Imported PR #63 profile tests and implemented Phase 3 Spring Security sessions, BCrypt credentials, password recovery, and private/peer student profiles (26 Java tests passing). |
-| 2026-12-06 | Phase 4 milestone | Resolved Section 6 database/entity issues, finalized `V4__portal_fields_and_indexes.sql`, implemented Phase 4 REST controllers & services, and verified 33/33 Java tests with zero residual test schemas on `ukh_demo_test`. |
+| 2026-12-06 | `3bbcc5d` | Completed Phase 4 REST APIs, finalized `V4__portal_fields_and_indexes.sql`, resolved Section 6 DB/entity safety & performance issues, and verified 33/33 Java tests with 0 residual schemas on `ukh_demo_test`. |
+| 2026-12-06 | Phase 5A checkpoint | Implemented typed REST client (`api.ts`), removed `@supabase/supabase-js` and all operational Supabase files, wired all React routes/components (including US-13/US-14 admin controls & Baghdad `+03:00` time anchoring), configured Vite `/api` proxy, and verified 52/52 Vitest tests + clean production build. |
 
 ---
 
 ## 6. Remaining Work
 
-### Current Blockers & Known Issues
-- Frontend still imports `@supabase/supabase-js` and displays the missing Supabase configuration warning until Phase 5 replaces the client layer.
-- `ukh_demo` development database initialization remains gated on explicit user approval after Phase 5 verification completes.
+### Unfinished / Remaining Phase 5B & Phase 6 Preparation Tasks
+1. **Live Browser E2E Verification (`ukh_demo_test`):** Run full browser workflows (`1280px` & `375px`) against Spring Boot + an isolated temporary schema on `ukh_demo_test`, confirming zero Supabase network traffic.
+2. **Same-Origin SPA Serving & Thymeleaf Retirement:** Serve `frontend/dist` from Spring Boot with SPA deep-link routing (`SpaController`), retire obsolete Thymeleaf `HomeController` + `src/main/resources/templates/`, replace `HomeControllerTest` with `SpaRoutingTest`, update `PersistenceRestartTest` HTTP check (lines 102–107), and re-verify `mvn clean verify`.
+3. **CI, Local Dev Script & Docs:** Update `.github/workflows/automated-tests.yml` with Node/frontend steps, add credential-free Fedora startup/test script, update `README.md` and `frontend/docs/*` operational docs, and write Phase 6 readiness documentation.
+4. **Development DB Approval Gate:** Present exact proposed `ukh_demo` Flyway initialization command and wait for explicit user approval.
 
-### Technical Debt & Operational Limitations
-- In-memory `AuthenticationLimits` rate limiter and `HttpSession` storage are single-instance; multi-instance horizontal scaling and reverse-proxy client IP forwarding belong to Phase 6 production readiness.
-- Password recovery writes `.eml` files to `.migration-work/mail/` in `dev`/`test`; production SMTP delivery belongs to Phase 6.
-
-### Deferred Requirements
+### Deferred Requirements (By Specification)
 - **US-11:** Club leader viewing full club member list and removing ordinary club members.
-- **US-14 student reporting queue:** Student-submitted report workflow (direct admin moderation is implemented).
+- **US-14 student reporting queue:** Student-submitted report workflow (direct admin moderation is complete).
 - **W-01, W-02, W-03:** Real-time chat, file uploads, and gamification.
 
-### Pending Approvals
-- **Development database (`ukh_demo`) migration/initialization** (will be presented with exact command after Phase 5 verification).
-- **GitHub remote push** (not requested or performed).
-- **Phase 6 execution** (will be documented only).
-
-### Next Recommended Actions (Phase 5)
-1. Build centralized typed API client (`frontend/src/lib/api.ts`) and remove `@supabase/supabase-js` + `frontend/supabase/` + `rls.*.test.ts`.
-2. Connect all React auth, profile, club, announcement, study-group, dashboard, leader, and admin pages to Spring Boot `/api/**`.
-3. Configure Vite `/api` proxy + Spring Boot SPA serving, update Vitest suites, run browser E2E verification across desktop and mobile viewports, update `.github/workflows/automated-tests.yml` and local Fedora startup script, and commit Phase 5 locally.
+### Pending User Approvals
+- **Development database (`ukh_demo`) initialization** — do not run without explicit approval.
+- **GitHub push** — do not push commits without explicit approval.
+- **Phase 6 execution** — document only; do not execute without approval.

@@ -1,133 +1,150 @@
 # UKH Connect migration handoff
 
-**Checkpoint:** Phases 1–4 are complete. Phases 1 and 2 are merged into `Saaj-demo` `main`. Phase 3 (`88db708`) and Phase 4 are committed locally and verified against isolated schemas on Neon PostgreSQL 18.7 (`ukh_demo_test`). Phase 5 (React integration and operational Supabase removal) is next. Phase 6 remains pending and gated on user approval.
+**Checkpoint:** Phase 4 is complete, verified (33/33 Java tests passing on Neon PostgreSQL 18.7), and committed locally (`3bbcc5d`). Phase 5A (React REST client, complete operational Supabase removal, Vite `/api` proxy, and Vitest suite update) is complete, verified (**52/52 frontend tests passing, 0 skips**, clean `tsc -b` + `vite build`, zero operational Supabase references), and committed locally as the latest `HEAD` on `feature/fullstack-migration`. Phase 5B (live browser E2E against `ukh_demo_test`, Spring Boot same-origin SPA static/deep-link serving + Thymeleaf retirement, CI workflow update, local Fedora dev script, and `README.md` update) and Phase 6 documentation preparation remain.
 
 ## Repository isolation and Git state
 
 - Work exclusively in `/home/aland/Saaj-demo`. Current branch is `feature/fullstack-migration`.
-- The only permitted GitHub repository for migration work is `https://github.com/UG3-SDE/Saaj-demo.git`. Verify every effective fetch and push URL for `origin`. The `upstream` push URL must remain `DISABLED`. Fetch from `origin` only.
-- Never modify the original `UG3-SDE/SAAJ` repository or `/home/aland/SAAJ`. This includes files, index, Git history, refs, settings, permissions, workflows, issues and pull requests. Never modify `/home/aland/loxoshi` or its remote.
-- Preserve original commits, authorship, attribution, licensing and AI-use disclosures. Keep the Loxoshi subtree import and SAAJ contribution ancestry intact. Do not rewrite history to remove historical Supabase references.
-- All work remains local. Any future push requires explicit user approval. No force pushes, branch deletions, merge into main, or production deployment are authorized.
-- Never access production or inherited databases. The test database is `ukh_demo_test`. Obtain explicit user approval before applying any migration to `ukh_demo`. Use synthetic accounts and local mail only.
+- Permitted GitHub remote: `origin` -> `https://github.com/UG3-SDE/Saaj-demo.git` (fetch & push). `upstream` (`https://github.com/UG3-SDE/SAAJ.git`) push URL MUST remain `DISABLED`.
+- Never modify `/home/aland/SAAJ`, `/home/aland/loxoshi`, or their GitHub repositories in any way.
+- Preserve all original commits, authorship, licensing (`frontend/docs/ATTRIBUTION.md`), and AI-use disclosures (`frontend/AI_USAGE.md`).
+- Never push to GitHub without explicit user approval. Never force push or rewrite history.
+- Never print, log, or commit credential values from `/home/aland/.config/saaj-demo/db.env`.
+- Never initialize or migrate `ukh_demo` without explicit user approval. Use only isolated temporary schemas in `ukh_demo_test` for verification until `ukh_demo` is explicitly approved.
 
-| Ref or commit | Meaning |
+| Commit / Ref | Meaning |
 |---|---|
-| Phase 4 commit (see `git log -1`) | Completes Phase 4 REST APIs, V4 Flyway migration, database/entity correctness fixes, and 33-test verification gate. |
-| `88db708bb0b1db527f8db35671657a6f9289ab2c` | Phase 3 identity, sessions, recovery, and private student profiles, with PR #59 attribution. |
-| `2e1774c` | Imports the exact PR #63 US-02 test file with its original author, sinaahmad045. Source commit `43e90b581b2c158d0f7642a76954b685faa77479`. |
-| `cd483e77d504bdb3022b9cc64754a35e4978acf4` | Fetched demo `origin/main` at handoff. Demo PR #77 merged Phases 1 and 2. |
-| `2cd5747`, `6403142`, `f44e470` | Phase 2 PostgreSQL verification, original PR #62 integration, and non-squashed Loxoshi import. |
-| `685394d`, `d3a3650`, `b736c18` | Preserved original SAAJ baseline, JenyarS's PR #62 persistence contribution, and original Loxoshi frontend head. |
+| Latest `HEAD` (Phase 5A commit — see `git log -1`) | Replaces all operational Supabase usage in `frontend/` with typed Spring Boot REST client (`api.ts`), configures Vite `/api` proxy, updates Vitest suites (52/52 passing, 0 skipped), and updates handoff/progress docs. |
+| `3bbcc5d` | Completes Phase 4 REST APIs (`ClubController`, `AnnouncementController`, `StudyGroupController`, `DashboardController`, `AdminController`), `AnnouncementService`, `V4__portal_fields_and_indexes.sql`, Section 6 DB/entity correctness fixes, and 33-test verification gate on Neon PostgreSQL 18.7. |
+| `88db708` | Phase 3 session-based identity, BCrypt credentials, password recovery, and private/peer student profiles. |
+| `2e1774c` | Imports PR #63 US-02 profile tests (`sinaahmad045`). |
+| `cd483e7` | `origin/main` merging Phases 1 and 2 (PR #77). |
 
-## Approved migration plan and status
+## Current architecture
 
-The P2 requirements, P3 backlog, and team coding standard govern behavior. Built on Spring Boot 3.4.5, Java 21, React and PostgreSQL 18. Internal Java `Long` IDs are preserved and serialized as decimal strings at the JSON boundary.
+- **Backend (`src/main/java/edu/ukh/connect/`):**
+  - Java 21, Spring Boot 3.4.5, Spring Security (server-side HTTP session cookies + session-backed CSRF tokens + session ID rotation on login + `credential_version` session invalidation on password reset + per-IP `AuthenticationLimits`).
+  - Domain models (`model/`), repositories (`repository/`), transactional services (`service/`: `ClubService`, `MembershipService`, `AnnouncementService`, `GroupService`, `AdminService`), identity endpoints (`identity/`), and portal REST endpoints + bounded JDBC read projections (`api/`: `PortalReads`, `ClubController`, `AnnouncementController`, `StudyGroupController`, `DashboardController`, `AdminController`).
+  - Legacy Thymeleaf `HomeController` (`GET /`, `GET /about`) is still intact pending Phase 5B live browser verification and SPA static-serving cutover.
+- **Database (`src/main/resources/db/`):**
+  - Neon PostgreSQL 18.7 over direct TLS (`sslmode=verify-full&sslrootcert=/etc/ssl/certs/ca-certificates.crt`), HikariCP bounded pool (`maximum-pool-size=5`, `minimum-idle=0`), Hibernate 6.6.13 (`ddl-auto=validate`, `open-in-view=false`), Flyway 11.19.1.
+  - Versioned migrations: `V1__campus_schema.sql`, `V1_1__synthetic_campus.sql` (demo/test fixture), `V2__index_club_announcements.sql`, `V3__account_recovery.sql`, `V4__portal_fields_and_indexes.sql`.
+- **Frontend (`frontend/`):**
+  - React 19, TypeScript, Vite 8, Tailwind CSS 4, Framer Motion, React Router 7, Zod.
+  - Zero `@supabase/supabase-js` dependency. All HTTP communication goes through `frontend/src/lib/api.ts` (`credentials: 'same-origin'`, automatic `GET /api/auth/csrf` header injection on mutations, RFC 9457 `ProblemDetail` error parsing, `AbortSignal`, 401 session-expiration listener, no automatic write replay).
+  - Vite dev server (`127.0.0.1:5173`) and preview server (`127.0.0.1:4173`) proxy `/api` to `http://127.0.0.1:8080` (`VITE_API_PROXY_TARGET`).
 
-| Phase | Approved scope and acceptance gate | Checkpoint |
-|---|---|---|
-| 1. Baselines and history | Keep both original histories, import committed Loxoshi under `frontend/`, retain all notices, scan for secrets, verify Java and frontend, capture visual baselines. | Complete and merged in demo PR #77. |
-| 2. PostgreSQL persistence | Merge PR #62, keep Java 21, verify Flyway and Hibernate on PostgreSQL 18, use direct verified TLS, run isolated schema tests, verify restart persistence and atomic seat claims. | Complete and merged. Development schema migration still requires approval. |
-| 3. Identity and student profiles | Adapt PR #59 rules and #63 tests. Registration, login, session restoration, logout, BCrypt, recovery, CSRF, session fixation protection, throttling, peer/self profile views. | Complete and committed locally (`88db708`). |
-| 4. REST workflows & DB refinements | Expose approved club, announcement, study-group, dashboard, and admin operations. Resolve inherited DB/entity correctness issues, add V4 schema/indexes, verify 33 Java tests on PostgreSQL 18.7. | Complete and verified locally (33/33 tests passing, 0 residual test schemas). |
-| 5. React integration | Replace all operational Supabase integration, preserve UI and animation behavior, add typed same-origin API client, wire every visible action, serve built SPA, verify browser E2E, add frontend CI. | Next phase (in progress). |
-| 6. Production readiness | Document deployment, configuration, recovery, monitoring, security/vulnerability/accessibility audits, load testing, and P2/P3 traceability. | Pending (document only after Phase 5; do not execute Phase 6 without approval). |
+## Completed milestones in this session
 
-US-11 (ordinary club roster and member removal by a leader) remains deferred. US-10 group organizer participant removal is implemented. US-14 is direct administrator moderation without a student reporting queue. Real-time chat, file uploads, and gamification remain out of scope.
+### 1. Phase 4 & Section 6 Database Fixes (`3bbcc5d`)
+- **Database & JPA correctness:**
+  - Removed public `Group.setId(Long)` setter on `@GeneratedValue(IDENTITY)` entity; added `ClubTest.generatedEntityIdentifiersHaveNoPublicSetters` checking `Group`, `Club`, `User`, `Student`, `Announcement`, and `ClubMembership`.
+  - Fixed `Club.equals()` / `Club.hashCode()` to use non-null ID equality (`clubId != null && clubId.equals(other.getClubId())`) and stable `Club.class.hashCode()`; added `ClubTest.transientClubsAreDistinctAndHashCodeRemainsStable`.
+  - Added `@Fetch(FetchMode.SUBSELECT)` on `Club.leaderIds` and `Club.memberIds` to eliminate 2N eager collection queries while preserving `FetchType.EAGER` outside transactions.
+  - Added `UserRepository.existsStudentById` validation before `ClubService.joinClub`, `MembershipService.joinClub`, `AdminService.assignClubLeader`, `GroupService.createGroup`, and `GroupService.joinGroup` (`GroupServiceTest.rejectsNonexistentStudentsAndFiltersAvailableGroupsInSql`).
+  - Replaced in-memory `getAllGroups()` filtering and N+1 `participants.count()` calls in `GroupService.searchGroups` with indexed SQL queries (`GroupRepository.searchActive`, `countUpcomingOpen`).
+  - Hardened `TestDatabase` & `DatabaseTest` with `OWNED_SCHEMAS` (`^test_[0-9a-f]{32}$`), idempotent `close()`, and JVM shutdown hook (`TestDatabaseUrlTest.rejectsUnownedOrSharedSchemaNamesFromCleanup`).
+- **Schema V4 (`V4__portal_fields_and_indexes.sql`):**
+  - Added `clubs.short_description varchar(160) not null default ''` (backfilled from `left(description, 160)`), `study_groups.title varchar(120)` and `description varchar(2000) not null default ''`, `announcements.author_id` and `updated_at`, and 8 targeted indexes (`clubs_active_category`, `club_memberships_by_student`, `club_leaders_by_student`, `group_participants_by_student`, `study_groups_directory`, `study_groups_by_club`, `study_groups_by_organizer`, `moderation_records_by_group`).
+  - Ordinary unmoderated announcements deleted by an assigned club leader (`DELETE /api/announcements/{id}`) are permanently removed (`US-06 AC2`), while moderated announcements (`POST /api/admin/announcements/{id}/hide`) remain in `announcements` + `moderation_records` and reject leader edits/deletes (`409 Conflict`).
 
-## Resolved Phase 4 technical and database decisions
+### 2. Phase 5A Frontend Integration & Supabase Removal
+- Created `frontend/src/lib/api.ts` and `frontend/src/lib/admin.ts`.
+- Replaced Supabase across `authContext.ts`, `auth.tsx`, `schemas.ts`, `time.ts`, `profile.ts`, `useProfile.ts`, `clubs.ts`, `useClubs.ts`, `studyGroups.ts`, `useStudyGroups.ts`, `CampusNav.tsx`, `AuthPages.tsx`, `Account.tsx`, `EditProfile.tsx`, `ClubDetail.tsx`, `CreateStudyGroup.tsx`, `StudyGroupDetail.tsx`, `Dashboard.tsx`, and `AdminDashboard.tsx`.
+- Aligned frontend schemas with server limits: display name `1..50`, department `1..100`, study year `1..6`, courses/interests max `20` items of `1..50` chars, club short description `0..160`, club full description `1..500`, password `8` chars min and `<=72` UTF-8 bytes, decimal positive `Long` IDs (`/^[1-9]\d{0,18}$/`).
+- Anchored `datetime-local` study-group inputs explicitly to `Asia/Baghdad` (`+03:00`) via `baghdadInputToIso` and `isoToBaghdadInput` in `time.ts` (`NFR-04`, P3 Risk R9).
+- Extended `AdminDashboard.tsx` with club editing (`PUT /api/admin/clubs/{id}`), leader revocation (`DELETE /api/admin/clubs/{id}/leaders/{studentId}`), and direct content moderation + audit log (`POST /api/admin/announcements/{id}/hide`, `POST /api/admin/study-groups/{id}/{cancel,archive}`, `GET /api/admin/moderation`) for `US-13` and `US-14`.
+- Removed `@supabase/supabase-js` from `frontend/package.json` & `frontend/package-lock.json` (`npm prune` removed 9 packages), and deleted `frontend/src/lib/supabase.ts`, `frontend/.env.example`, `frontend/supabase/`, and `frontend/tests/rls.{profiles,clubs,studyGroups}.test.ts`.
+- Added `frontend/tests/api.auth.test.tsx` (6 integration-style component/client tests) and updated existing Vitest suites.
 
-1. **Entity & database correctness fixes:**
-   - Removed publicly mutable `Group.setId(Long)` on database-generated `@Id` (`GenerationType.IDENTITY`); verified all JPA entities expose zero public ID setters (`ClubTest.generatedEntityIdentifiersHaveNoPublicSetters`).
-   - Replaced `Club.equals()` / `Club.hashCode()` with JPA-safe identity equality (`clubId != null && clubId.equals(other.getClubId())`) and stable `Club.class.hashCode()`, preventing distinct transient `Club` entities from colliding in sets.
-   - Added `@Fetch(FetchMode.SUBSELECT)` on `Club.leaderIds` and `Club.memberIds` to eliminate eager collection N+1 queries while preserving `FetchType.EAGER` compatibility outside transactions.
-   - Replaced `GroupService.searchGroups` in-memory `getAllGroups()` filtering and N+1 `participants.count()` calls with indexed SQL queries (`GroupRepository.searchActive` and `countUpcomingOpen`).
-   - Added `UserRepository.existsStudentById` checks across `ClubService.joinClub`, `MembershipService.joinClub`, `AdminService.assignClubLeader`, `GroupService.createGroup`, and `GroupService.joinGroup` so nonexistent student IDs fail with controlled `IllegalArgumentException` validation errors while preserving PostgreSQL foreign keys.
-   - Hardened `TestDatabase` and `DatabaseTest` with `OWNED_SCHEMAS` tracking (`^test_[0-9a-f]{32}$`), idempotent `close()`, and a JVM shutdown hook so only positively owned test schemas are dropped and zero schemas leak on context failure.
-2. **Announcement deletion vs. moderation semantics (`US-06` vs. `US-14`):**
-   - Ordinary unmoderated announcements deleted by an assigned club leader via `DELETE /api/announcements/{id}` are **permanently deleted** from `announcements` (`US-06 AC2`), avoiding any vestigial `deleted` boolean column.
-   - Announcements hidden by direct admin moderation (`POST /api/admin/announcements/{id}/hide`) record a persistent audit entry in `moderation_records`, disappear immediately from club and dashboard feeds, and are locked (`409 Conflict`) against subsequent leader edits or deletions so the audit log remains intact.
-3. **JPA-to-JDBC consistency:**
-   - Service mutations flush dirty Hibernate state (`database.flush()` / `groups.flush()`) inside `@Transactional` service methods, and REST controllers invoke `@Transactional` services before projecting response DTOs via `PortalReads` (`JdbcTemplate`).
-4. **Local administrator bootstrap (no self-escalation):**
-   - Registration and profile endpoints strictly reject role/admin fields (`spring.jackson.deserialization.fail-on-unknown-properties=true`). To authorize a synthetic local administrator account after registration, insert its `user_id` into `administrators`:
-     ```sql
-     insert into administrators(user_id)
-     select user_id from accounts where lower(email) = lower('admin@example.test')
-     on conflict do nothing;
-     ```
+## Implemented HTTP API endpoint inventory
 
-## Implemented HTTP API contract
+All `/api/**` endpoints except `GET /api/auth/csrf` and `POST /api/auth/{register,login,recovery,reset}` require an authenticated session (`401`). All `POST`/`PUT`/`DELETE` routes require `X-CSRF-TOKEN` (`403`). IDs are decimal strings in JSON and `Long` in Java. Timestamps carry `+03:00` (`Asia/Baghdad`). Errors return `application/problem+json`.
 
-All `/api/**` endpoints except `GET /api/auth/csrf` and `POST /api/auth/{register,login,recovery,reset}` require an authenticated server-side session (`401` if unauthenticated). All state-changing endpoints (`POST`, `PUT`, `DELETE`) require a valid `X-CSRF-TOKEN` header (`403` if missing/invalid). Identifiers are decimal strings in JSON and `Long` internally. Timestamps use `OffsetDateTime` in `Asia/Baghdad` (`+03:00`). Errors return RFC 9457 `ProblemDetail` JSON (`application/problem+json`).
-
-| Method and path | Authorization & behavior |
+| Method & Path | Access & Summary |
 |---|---|
-| `GET /`, `GET /about` | Public Thymeleaf routes (`HomeController`); to be superseded by SPA static serving once Phase 5 parity is verified. |
 | `GET /api/auth/csrf` | Public. Returns `{token, headerName, parameterName}`. |
-| `POST /api/auth/register` | Public + CSRF + rate limit. Body `{email, password, displayName}` -> `201`, `400`, or `409`. |
-| `POST /api/auth/login` | Public + CSRF + rate limit. Body `{email, password}` -> rotates session & CSRF, returns `{id, displayName, admin, leader}`. |
+| `POST /api/auth/register` | Public + CSRF + rate limit. `{email, password, displayName}` -> `201`. |
+| `POST /api/auth/login` | Public + CSRF + rate limit. `{email, password}` -> rotates session/CSRF, returns `{id, displayName, admin, leader}`. |
 | `GET /api/auth/session` | Authenticated. Returns `{id, displayName, admin, leader}`. |
-| `POST /api/auth/logout` | Authenticated + CSRF. Invalidates server session -> `204`. |
-| `POST /api/auth/recovery` | Public + CSRF + rate limit. Body `{email}` -> `202` (writes `.eml` reset link to `.migration-work/mail` in `dev`/`test`). |
-| `POST /api/auth/reset` | Public + CSRF + rate limit. Body `{token, password}` -> consumes single-use token, increments `credential_version` -> `204`. |
+| `POST /api/auth/logout` | Authenticated + CSRF. Invalidates session -> `204`. |
+| `POST /api/auth/recovery` | Public + CSRF + rate limit. `{email}` -> `202` (writes `.eml` to `.migration-work/mail` in `dev`/`test`). |
+| `POST /api/auth/reset` | Public + CSRF + rate limit. `{token, password}` -> `204` (consumes token, increments `credential_version`). |
 | `GET /api/profiles/me` | Authenticated. Returns `{profile, email}`. |
-| `PUT /api/profiles/me` | Authenticated + CSRF. Body `{displayName, department, yearOfStudy, courses, interests}` -> returns updated `PublicProfile`. |
-| `GET /api/profiles/{id}` | Authenticated. Returns `PublicProfile` (`id`, `displayName`, `department`, `yearOfStudy`, `courses`, `interests`; zero email/credential fields). |
-| `GET /api/dashboard` | Authenticated. Query `announcementLimit` (1..20, default 4). Returns `{joinedClubs, upcomingGroups, recentAnnouncements}`. |
-| `GET /api/clubs` | Authenticated. Query `scope` (`active`, `joined`, `led`, `all`), `search`, `category`, `page` (>=0), `size` (1..100) -> `Page<ClubView>`. |
+| `PUT /api/profiles/me` | Authenticated + CSRF. `{displayName, department, yearOfStudy, courses, interests}` -> `PublicProfile`. |
+| `GET /api/profiles/{id}` | Authenticated. Returns peer `PublicProfile` (zero email/credential fields). |
+| `GET /api/dashboard` | Authenticated. `announcementLimit` (1..20, default 4) -> `{joinedClubs, upcomingGroups, recentAnnouncements}`. |
+| `GET /api/clubs` | Authenticated. `scope` (`active`,`joined`,`led`,`all`), `search`, `category`, `page`, `size` -> `Page<ClubView>`. |
 | `GET /api/clubs/{id}` | Authenticated. Returns `ClubView` (`404` if missing or archived for non-member/non-admin). |
 | `GET /api/clubs/{id}/leaders` | Authenticated (visible club). Returns `List<Person>`. |
-| `POST /api/clubs/{id}/join` | Authenticated student + CSRF. Joins active club -> `{clubId, member, memberCount}` (`409` on duplicate or archived). |
-| `POST /api/clubs/{id}/leave` | Authenticated student + CSRF. Leaves club -> `{clubId, member, memberCount}` (`409` if assigned leader or non-member). |
-| `PUT /api/clubs/{id}/description` | Assigned club leader + CSRF. Body `{shortDescription, description}` -> updated `ClubView` (`403` if not leader, `409` if archived). |
-| `GET /api/clubs/{id}/announcements` | Club member or admin. Query `page`, `size` -> `Page<Notice>` (`403` for non-members). |
-| `POST /api/clubs/{id}/announcements` | Assigned club leader of active club + CSRF. Body `{title, body}` -> `201` `Notice`. |
-| `GET /api/announcements` | Authenticated. Query `page`, `size` -> `Page<Notice>` from active joined clubs. |
-| `PUT /api/announcements/{id}` | Assigned club leader + CSRF. Body `{title, body}` -> updated `Notice` (`409` if moderated/archived). |
-| `DELETE /api/announcements/{id}` | Assigned club leader + CSRF. Permanently deletes unmoderated announcement -> `204`. |
-| `GET /api/study-groups` | Authenticated. Query `scope` (`all`, `mine`), `state` (`all`, `upcoming`, `available`, `full`, `past`, `cancelled`), `search`, `topic`, `clubId` (`independent` or ID), `page`, `size` -> `Page<GroupView>`. |
-| `GET /api/study-groups/{id}` | Authenticated. Returns `GroupView` (`404` if missing or archived for non-admin). |
-| `GET /api/study-groups/{id}/participants` | Group participant, organizer, or admin. Query `page`, `size` -> `Page<Person>` (`403` for non-members; zero emails). |
-| `POST /api/study-groups` | Authenticated student + CSRF. Body `{title, topic, description, meetingAt, location, capacity, clubId}` -> `201` `GroupView` (organizer occupies seat 1). |
-| `PUT /api/study-groups/{id}` | Group organizer + CSRF. Body `{title, topic, description, meetingAt, location, capacity}` -> updated `GroupView` under row lock. |
-| `POST /api/study-groups/{id}/join` | Eligible student + CSRF. Claims seat under `FOR UPDATE` row lock -> `GroupView` (`403` if missing linked-club membership, `409` if full/duplicate/cancelled/past). |
-| `POST /api/study-groups/{id}/leave` | Non-organizer participant + CSRF. Releases seat -> `GroupView` (`409` if organizer). |
-| `POST /api/study-groups/{id}/cancel` | Group organizer + CSRF. Marks active group `CANCELLED` -> `GroupView`. |
-| `DELETE /api/study-groups/{id}/participants/{studentId}` | Group organizer + CSRF. Removes ordinary participant under row lock -> `204`. |
-| `GET /api/admin/counts` | Admin only. Returns `{totalStudents, activeClubs, archivedClubs, scheduledStudyGroups, totalAnnouncements}`. |
-| `GET /api/admin/students` | Admin only. Query `search`, `page`, `size` -> `Page<Person>` (no emails). |
-| `GET /api/admin/clubs` | Admin only. Query `search`, `category`, `page`, `size` -> `Page<ClubView>` (includes archived). |
-| `POST /api/admin/clubs` | Admin + CSRF. Body `{name, category, shortDescription, description}` -> `201` `ClubView`. |
-| `PUT /api/admin/clubs/{id}` | Admin + CSRF. Body `{name, category, shortDescription, description}` -> `ClubView`. |
-| `POST /api/admin/clubs/{id}/archive` | Admin + CSRF. Archives active club -> `ClubView`. |
-| `POST /api/admin/clubs/{id}/restore` | Admin + CSRF. Restores archived club -> `ClubView`. |
-| `POST /api/admin/clubs/{id}/leaders` | Admin + CSRF. Body `{studentId}` -> assigns member+leader, returns `List<Person>`. |
-| `DELETE /api/admin/clubs/{id}/leaders/{studentId}` | Admin + CSRF. Revokes leadership -> `204`. |
-| `GET /api/admin/announcements` | Admin only. Query `page`, `size` -> `Page<Notice>` across clubs. |
-| `POST /api/admin/announcements/{id}/hide` | Admin + CSRF. Body `{reason}` -> hides announcement & logs audit record. |
-| `GET /api/admin/study-groups` | Admin only. Query `state`, `search`, `page`, `size` -> `Page<GroupView>`. |
-| `POST /api/admin/study-groups/{id}/cancel` | Admin + CSRF. Body `{reason}` -> cancels group & logs audit record. |
-| `POST /api/admin/study-groups/{id}/archive` | Admin + CSRF. Body `{reason}` -> archives group & logs audit record. |
-| `GET /api/admin/moderation` | Admin only. Returns `List<ModerationEntryView>`. |
+| `POST /api/clubs/{id}/join` | Authenticated student + CSRF -> `{clubId, member, memberCount}`. |
+| `POST /api/clubs/{id}/leave` | Authenticated student + CSRF -> `{clubId, member, memberCount}` (`409` if assigned leader). |
+| `PUT /api/clubs/{id}/description` | Assigned club leader + CSRF. `{shortDescription, description}` -> `ClubView`. |
+| `GET /api/clubs/{id}/announcements` | Club member or admin. `page`, `size` -> `Page<Notice>`. |
+| `POST /api/clubs/{id}/announcements` | Assigned club leader of active club + CSRF. `{title, body}` -> `201` `Notice`. |
+| `GET /api/announcements` | Authenticated. `page`, `size` -> `Page<Notice>` from active joined clubs. |
+| `PUT /api/announcements/{id}` | Assigned club leader + CSRF. `{title, body}` -> `Notice`. |
+| `DELETE /api/announcements/{id}` | Assigned club leader + CSRF. Permanently deletes unmoderated post -> `204`. |
+| `GET /api/study-groups` | Authenticated. `scope` (`all`,`mine`), `state`, `search`, `topic`, `clubId`, `page`, `size` -> `Page<GroupView>`. |
+| `GET /api/study-groups/{id}` | Authenticated -> `GroupView`. |
+| `GET /api/study-groups/{id}/participants` | Participant, organizer, or admin -> `Page<Person>` (`403` for non-members; zero emails). |
+| `POST /api/study-groups` | Authenticated student + CSRF. `{title, topic, description, meetingAt, location, capacity, clubId}` -> `201` `GroupView`. |
+| `PUT /api/study-groups/{id}` | Organizer + CSRF -> `GroupView` under pessimistic row lock. |
+| `POST /api/study-groups/{id}/join` | Eligible student + CSRF -> `GroupView` under `FOR UPDATE` row lock. |
+| `POST /api/study-groups/{id}/leave` | Non-organizer participant + CSRF -> `GroupView`. |
+| `POST /api/study-groups/{id}/cancel` | Organizer + CSRF -> `GroupView` (`CANCELLED`). |
+| `DELETE /api/study-groups/{id}/participants/{studentId}` | Organizer + CSRF -> `204`. |
+| `GET /api/admin/counts` | Admin only -> `Counts`. |
+| `GET /api/admin/students` | Admin only -> `Page<Person>` (zero emails). |
+| `GET /api/admin/clubs` | Admin only -> `Page<ClubView>`. |
+| `POST /api/admin/clubs` | Admin + CSRF -> `201` `ClubView`. |
+| `PUT /api/admin/clubs/{id}` | Admin + CSRF -> `ClubView`. |
+| `POST /api/admin/clubs/{id}/{archive,restore}` | Admin + CSRF -> `ClubView`. |
+| `POST /api/admin/clubs/{id}/leaders` | Admin + CSRF. `{studentId}` -> `List<Person>`. |
+| `DELETE /api/admin/clubs/{id}/leaders/{studentId}` | Admin + CSRF -> `204`. |
+| `GET /api/admin/announcements` | Admin only -> `Page<Notice>`. |
+| `POST /api/admin/announcements/{id}/hide` | Admin + CSRF. `{reason}` -> hides post & logs audit entry. |
+| `GET /api/admin/study-groups` | Admin only -> `Page<GroupView>`. |
+| `POST /api/admin/study-groups/{id}/{cancel,archive}` | Admin + CSRF. `{reason}` -> moderates group & logs audit entry. |
+| `GET /api/admin/moderation` | Admin only -> `List<ModerationEntryView>`. |
 
-## Executed Phase 4 verification results
+## Executed vs. unexecuted test results
 
-- Command:
-  ```bash
-  source ~/.config/saaj-demo/db.env
-  unset UKH_DB_URL UKH_DB_USER UKH_DB_PASSWORD
-  mvn -B -ntp -o -Dmaven.repo.local="$PWD/.migration-work/m2" clean verify
-  ```
-- Result: **33 tests run, 0 failures, 0 errors, 0 skipped** across 10 test classes on Neon PostgreSQL 18.7 (`ukh_demo_test` with `sslmode=verify-full`).
-- Flyway validated and migrated 5 migrations (`V1`, `V1.1`, `V2`, `V3`, `V4`) cleanly in every isolated `test_<uuid>` schema, and Hibernate `ddl-auto=validate` succeeded.
-- Post-run catalog verification (`CheckCleanup`) confirmed **6 observed run schemas, 0 remaining** in `ukh_demo_test`.
+- **Backend Java (`mvn clean verify` on Neon `ukh_demo_test`):**
+  - **Executed & Passing:** **33 tests, 0 failures, 0 errors, 0 skipped** (`PersistenceRestartTest` 1, `TestDatabaseUrlTest` 7, `HomeControllerTest` 2, `IdentityIntegrationTest` 2, `PortalApiIntegrationTest` 3, `ClubTest` 3, `StudentProfileTest` 4, `StudentTest` 2, `AdminServiceTest` 4, `GroupServiceTest` 5).
+  - **Schema cleanup check:** 6 schemas created during full suite, **0 remaining** in `ukh_demo_test`.
+- **Frontend (`npm --prefix frontend run typecheck && npm --prefix frontend test && npm --prefix frontend run build`):**
+  - **Executed & Passing:** TypeScript `tsc -b --noEmit` **0 errors**; Vitest **9/9 test files, 52/52 tests passing, 0 failed, 0 skipped**; Vite production build succeeded (`frontend/dist/`).
+  - **Supabase grep check:** 0 operational references across `frontend/src`, `frontend/dist`, `frontend/package.json`, `frontend/package-lock.json`.
+- **Unexecuted / Pending Verification:**
+  - Live browser end-to-end tests against a running Spring Boot + `ukh_demo_test` isolated schema (`1280px` desktop and `375px` mobile viewports, DevTools network check).
+  - Same-origin Spring Boot SPA deep-link routing tests (`SpaRoutingTest`) after retiring Thymeleaf `HomeController`.
+  - GitHub Actions workflow execution (workflow file not yet updated with Node steps, and remote push is prohibited without user approval).
 
-## Exact next steps (Phase 5)
+## Exact next implementation steps for resuming agent
 
-1. Implement centralized TypeScript REST client (`frontend/src/lib/api.ts`) with cookie credentials, CSRF token acquisition/retry-on-rotation, ProblemDetail error extraction, and session expiration handling.
-2. Remove `@supabase/supabase-js` from `frontend/package.json` and `package-lock.json`, delete `frontend/src/lib/supabase.ts`, `frontend/.env.example`, `frontend/supabase/`, and obsolete hosted `frontend/tests/rls.*.test.ts` files (whose security assertions are now enforced and tested in `PortalApiIntegrationTest` and `IdentityIntegrationTest`).
-3. Rewire `auth.tsx`, `authContext.ts`, `schemas.ts`, `profile.ts`, `useProfile.ts`, `clubs.ts`, `useClubs.ts`, `studyGroups.ts`, `useStudyGroups.ts`, `CampusNav.tsx`, `AuthPages.tsx`, `Account.tsx`, `EditProfile.tsx`, `StudentProfile.tsx`, `Clubs.tsx`, `ClubDetail.tsx`, `Dashboard.tsx`, and `AdminDashboard.tsx` (adding leader revocation and direct moderation UI controls for US-13/US-14) while preserving the exact Loxoshi visual design and 3D/photographic campus experience.
-4. Configure Vite `/api` proxy for local dev and Spring Boot SPA static asset & deep-link routing (`SpaController` / static build integration), updating `HomeControllerTest` / SPA route tests once parity is verified.
-5. Update frontend Vitest tests, verify clean `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, and run live browser E2E verification across desktop (`1280px`) and mobile (`375px`) against `ukh_demo_test` confirming zero Supabase network traffic.
-6. Update `.github/workflows/automated-tests.yml`, add a credential-free local Fedora dev script, prepare Phase 6 documentation, update `README.md`, `MIGRATION_PROGRESS.md`, and `PROGRESS.md`, commit Phase 5 locally, and present the `ukh_demo` initialization command for explicit user approval.
+1. **Verify Git & DB safety boundaries before starting:**
+   ```bash
+   cd /home/aland/Saaj-demo
+   git status --short --branch
+   git remote -v   # origin -> UG3-SDE/Saaj-demo.git, upstream push -> DISABLED
+   ```
+2. **Run live browser E2E verification against an isolated schema in `ukh_demo_test` (do NOT touch `ukh_demo`):**
+   - Start Spring Boot bound to `127.0.0.1:8080` with `dev` profile settings and an isolated `test_<uuid>` schema on `UKH_TEST_DB_URL` (`verify-full` TLS, Flyway enabled on that temporary schema, and drop that `test_<uuid>` schema cleanly on stop!).
+   - Start Vite (`npm --prefix frontend run dev` on `127.0.0.1:5173`) and verify end-to-end browser workflows:
+     - Public 3D/photographic landing perspectives, Campus Overview modal, About disclaimer (`NFR-08`).
+     - Registration -> auto-login -> `/account/edit` profile update -> `/account` owner email visible -> logout -> login -> refresh on `/dashboard` and nested routes.
+     - Password recovery (`/forgot-password` -> read `.eml` link from `.migration-work/mail/` -> `/update-password#token=...` -> login with new password).
+     - Second synthetic student account: verify `/profiles/{id}` hides email (`NFR-07`), club discovery/search/category filter/join/leave, study-group create/join/leave/organizer participant removal/roster privacy (`US-07..US-10`).
+     - Promote one synthetic account to admin via SQL (`insert into administrators(user_id) values (?)`) in the temporary test schema: verify `/admin` counts, club create/edit/archive/restore, assign/remove club leader, leader `/leader` & club description/announcement CRUD, and admin direct moderation (`hide` announcement, `cancel`/`archive` study group, audit log).
+     - Check `375px` mobile and `1280px` desktop viewports (no horizontal overflow, `NFR-09`), keyboard navigation (`Escape`, focus), reduced motion, and confirm zero Supabase requests in browser network traffic.
+3. **Complete same-origin SPA serving & retire obsolete Thymeleaf pages (Section 11):**
+   - Configure Maven (`pom.xml` `maven-resources-plugin` or frontend build copy) / Spring Boot static serving so `frontend/dist` is served at `/` with SPA forwarding (`SpaController` forwarding client routes like `/`, `/about`, `/login`, `/register`, `/forgot-password`, `/update-password`, `/dashboard`, `/account/**`, `/profiles/**`, `/clubs/**`, `/my-clubs`, `/study-groups/**`, `/my-study-groups`, `/leader`, `/admin`, `/access-denied` to `index.html`, while keeping `/api/**` strictly JSON).
+   - Remove obsolete Thymeleaf templates (`src/main/resources/templates/`, `src/main/resources/static/css/styles.css`, `HomeController.java`, and `spring-boot-starter-thymeleaf` in `pom.xml`).
+   - Replace `HomeControllerTest` with `SpaRoutingTest` (verifying SPA entry point, deep-link refresh on nested routes, static asset loading, and `/api/**` separation) and update lines 102–107 of `PersistenceRestartTest.java` so after restart it verifies both `GET /` (`200 OK` SPA shell) and authenticated `/api/clubs` containing `"Persistence club"` and `"UKH Movie Club"`.
+   - Re-run `mvn clean verify` on `ukh_demo_test` and verify browser refresh on nested routes directly against `http://127.0.0.1:8080`.
+4. **Update CI workflow, Fedora dev script, and documentation (Sections 15, 19, 20):**
+   - Update `.github/workflows/automated-tests.yml` in `Saaj-demo` to add `actions/setup-node` (Node 24), `npm --prefix frontend ci`, `npm --prefix frontend run typecheck`, `npm --prefix frontend test`, and `npm --prefix frontend run build` before `mvn --batch-mode --no-transfer-progress verify`.
+   - Add a credential-free Fedora helper script (e.g., `scripts/dev.sh`) and update `README.md`, `frontend/README.md`, and `frontend/docs/{ARCHITECTURE,PERMISSIONS,TESTING,DEMO_SCRIPT,KNOWN_LIMITATIONS}.md` (strictly keeping `frontend/docs/ATTRIBUTION.md` and `frontend/AI_USAGE.md`).
+   - Document Phase 6 production-readiness plan (security audit, dependency scanning, load/concurrency testing, pool sizing, bundle splitting for the 522 kB main chunk warning, monitoring, backup/recovery, accessibility, P2/P3 traceability, two-week NFR-03 availability pilot) without executing Phase 6.
+   - Update `MIGRATION_PROGRESS.md` and `PROGRESS.md`, commit Phase 5B locally (do NOT push), and present the exact `ukh_demo` development database initialization command for explicit user approval.

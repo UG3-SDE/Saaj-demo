@@ -9,6 +9,7 @@ import {
   MAX_DISPLAY_NAME_LENGTH,
   MAX_INTERESTS,
   MAX_INTEREST_LENGTH,
+  MAX_STUDY_YEAR,
   courseEntrySchema,
   hasCaseInsensitiveDuplicate,
   interestEntrySchema,
@@ -132,14 +133,14 @@ function TagListEditor({
 }
 
 export default function EditProfile() {
-  const { user } = useAuth()
+  const { user, refreshSession } = useAuth()
   const nav = useNavigate()
   const { profile, departments, loading, error, reload } = useMyProfile(user!.id)
 
   const [initializedFor, setInitializedFor] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState('')
-  const [department, setDepartment] = useState('')
-  const [year, setYear] = useState('')
+  const [department, setDepartment] = useState('Undeclared')
+  const [year, setYear] = useState('1')
   const [courses, setCourses] = useState<string[]>([])
   const [interests, setInterests] = useState<string[]>([])
   const [courseDraft, setCourseDraft] = useState('')
@@ -152,8 +153,8 @@ export default function EditProfile() {
   useEffect(() => {
     if (profile && initializedFor !== profile.id) {
       setDisplayName(profile.display_name)
-      setDepartment(profile.department_id !== null ? String(profile.department_id) : '')
-      setYear(profile.year_of_study !== null ? String(profile.year_of_study) : '')
+      setDepartment(profile.department_name || 'Undeclared')
+      setYear(profile.year_of_study !== null ? String(profile.year_of_study) : '1')
       setCourses(profile.courses)
       setInterests(profile.interests)
       setInitializedFor(profile.id)
@@ -226,7 +227,6 @@ export default function EditProfile() {
     let nextInterests = interests
     const draftErrors: Record<string, string> = {}
 
-    // If the student left text in either draft input, validate and include it rather than silently dropping it
     if (courseDraft.trim()) {
       const cParsed = courseEntrySchema.safeParse(courseDraft)
       if (!cParsed.success) {
@@ -255,8 +255,8 @@ export default function EditProfile() {
 
     const parsed = profileSchema.safeParse({
       displayName,
-      departmentId: department ? Number(department) : null,
-      yearOfStudy: year ? Number(year) : null,
+      department,
+      yearOfStudy: Number(year),
       courses: nextCourses,
       interests: nextInterests,
     })
@@ -277,6 +277,7 @@ export default function EditProfile() {
     setBusy(true)
     try {
       await saveMyProfile(parsed.data)
+      await refreshSession()
       setCourses(nextCourses)
       setInterests(nextInterests)
       setCourseDraft('')
@@ -303,6 +304,8 @@ export default function EditProfile() {
     )
   }
   if (!profile) return <Notice kind="error">No profile was found for this account.</Notice>
+
+  const yearOptions = Array.from({ length: MAX_STUDY_YEAR }, (_, i) => i + 1)
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -337,24 +340,23 @@ export default function EditProfile() {
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="department" label="Department" error={errors.departmentId}>
+          <Field id="department" label="Department" error={errors.department}>
             <select
               id="department"
               name="department"
               value={department}
               onChange={(e) => {
                 setDepartment(e.target.value)
-                clearFieldError('departmentId')
+                clearFieldError('department')
               }}
               disabled={busy}
               className={inputCls}
-              aria-invalid={!!errors.departmentId}
-              aria-describedby={errors.departmentId ? 'department-error' : undefined}
+              aria-invalid={!!errors.department}
+              aria-describedby={errors.department ? 'department-error' : undefined}
             >
-              <option value="">Not specified</option>
               {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
+                <option key={d} value={d}>
+                  {d}
                 </option>
               ))}
             </select>
@@ -374,8 +376,7 @@ export default function EditProfile() {
               aria-invalid={!!errors.yearOfStudy}
               aria-describedby={errors.yearOfStudy ? 'year-error' : undefined}
             >
-              <option value="">Not specified</option>
-              {[1, 2, 3, 4, 5, 6, 7].map((y) => (
+              {yearOptions.map((y) => (
                 <option key={y} value={y}>
                   Year {y}
                 </option>

@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+import { apiRequest, extractErrorMessage, type PageResponse } from './api'
 
 export const OFFICIAL_DEMO_CATEGORIES = [
   'Movie',
@@ -21,12 +21,26 @@ export interface Club {
 
 export interface Announcement {
   id: string
+  club_id?: string
+  club_name?: string
   title: string
   body: string
   created_at: string
   updated_at: string
   author_id: string | null
+  author_name?: string
   profiles: { display_name: string } | null
+}
+
+export interface DashboardAnnouncement {
+  id: string
+  club_id: string
+  club_name: string
+  author_id: string | null
+  author_name: string
+  title: string
+  body: string
+  created_at: string
 }
 
 export interface Person {
@@ -34,36 +48,83 @@ export interface Person {
   display_name: string
 }
 
-/** Errors raised intentionally in SQL (code P0001) are safe and readable; anything else gets a fallback message. */
+export interface ClubViewDto {
+  id: string
+  name: string
+  category: string
+  shortDescription: string
+  description: string
+  archived: boolean
+  memberCount: number
+  member: boolean
+  leader: boolean
+}
+
+export interface NoticeDto {
+  id: string
+  clubId: string
+  clubName: string
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+  authorId: string | null
+  authorName: string
+}
+
+interface PersonDto {
+  id: string
+  displayName: string
+}
+
+export function mapClubDto(dto: ClubViewDto): Club {
+  return {
+    id: dto.id,
+    name: dto.name,
+    category: dto.category,
+    short_description: dto.shortDescription ?? '',
+    description: dto.description ?? '',
+    archived_at: dto.archived ? 'archived' : null,
+    member_count: dto.memberCount,
+    is_member: dto.member,
+    is_leader: dto.leader,
+  }
+}
+
+export function mapNoticeDto(dto: NoticeDto): Announcement {
+  const authorName = dto.authorName || 'Club Leader'
+  return {
+    id: dto.id,
+    club_id: dto.clubId,
+    club_name: dto.clubName,
+    title: dto.title,
+    body: dto.body,
+    created_at: dto.createdAt,
+    updated_at: dto.updatedAt || dto.createdAt,
+    author_id: dto.authorId,
+    author_name: authorName,
+    profiles: { display_name: authorName },
+  }
+}
+
 export function errorMessage(e: unknown, fallback: string): string {
-  const err = e as { code?: string; message?: string } | null
-  return err?.code === 'P0001' && err.message ? err.message : fallback
+  return extractErrorMessage(e, fallback)
 }
 
 /**
  * Loads all clubs visible to the signed-in caller (including archived clubs for admins and historical members).
- * Used by AdminDashboard, MyClubs, Dashboard, and ClubDetail historical views.
  */
-export async function listClubs(): Promise<Club[]> {
-  const { data, error } = await supabase.rpc('list_clubs')
-  if (error) throw error
-  return (data ?? []) as Club[]
+export async function listClubs(signal?: AbortSignal): Promise<Club[]> {
+  const page = await apiRequest<PageResponse<ClubViewDto>>('/api/clubs?scope=all&size=100', { signal })
+  return page.items.map(mapClubDto)
 }
 
 /**
- * Loads strictly active (`archived_at is null`) clubs for the student Club Discovery Directory (US-03 AC2).
- * Falls back cleanly to filtering `listClubs()` if migration 0005 has not yet been applied.
+ * Loads strictly active (`archived == false`) clubs for the student Club Discovery Directory (US-03 AC2).
  */
-export async function listActiveClubs(): Promise<Club[]> {
-  const { data, error } = await supabase.rpc('list_active_clubs')
-  if (error) {
-    if ((error as { code?: string }).code === 'PGRST202') {
-      const all = await listClubs()
-      return all.filter((c) => !c.archived_at)
-    }
-    throw error
-  }
-  return ((data ?? []) as Club[]).filter((c) => !c.archived_at)
+export async function listActiveClubs(signal?: AbortSignal): Promise<Club[]> {
+  const page = await apiRequest<PageResponse<ClubViewDto>>('/api/clubs?scope=active&size=100', { signal })
+  return page.items.map(mapClubDto).filter((c) => !c.archived_at)
 }
 
 /** Pure helper: search by club name or category, filter by category, optionally include archived. */
@@ -97,59 +158,60 @@ export function getDiscoveryCategories(activeClubs: Club[]): string[] {
   return [...set].sort((a, b) => a.localeCompare(b))
 }
 
-async function rpc(name: string, args: Record<string, unknown>) {
-  const { error } = await supabase.rpc(name, args)
-  if (error) throw error
+export async function joinClub(clubId: string): Promise<void> {
+  await apiRequest(`/api/clubs/${encodeURIComponent(clubId)}/join`, { method: 'POST' })
 }
 
-export const joinClub = (clubId: string) => rpc('join_club', { p_club: clubId })
-export const leaveClub = (clubId: string) => rpc('leave_club', { p_club: clubId })
-export const updateDescription = (clubId: string, short: string, description: string) =>
-  rpc('update_club_description', { p_club: clubId, p_short: short, p_description: description })
+export async function leaveClub(clubId: string): Promise<void> {
+  await apiRequest(`/api/clubs/${encodeURIComponent(clubId)}/leave`, { method: 'POST' })
+}
 
-export async function fetchLeaders(clubId: string): Promise<Person[]> {
-  const { data, error } = await supabase
-    .from('club_leaders')
-    .select('user_id, profiles(display_name)')
-    .eq('club_id', clubId)
-  if (error) throw error
-  return (data ?? []).map((r: { user_id: string; profiles?: { display_name?: string } | { display_name?: string }[] | null }) => {
-    const p = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles
-    return { user_id: r.user_id, display_name: p?.display_name ?? 'Student' }
+export async function updateDescription(
+  clubId: string,
+  short: string,
+  description: string,
+): Promise<void> {
+  await apiRequest(`/api/clubs/${encodeURIComponent(clubId)}/description`, {
+    method: 'PUT',
+    body: { shortDescription: short, description },
   })
 }
 
-export async function fetchAnnouncements(clubId: string): Promise<Announcement[]> {
-  const { data, error } = await supabase
-    .from('club_announcements')
-    .select('id, title, body, created_at, updated_at, author_id, profiles(display_name)')
-    .eq('club_id', clubId)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as Announcement[]
+export async function fetchLeaders(clubId: string, signal?: AbortSignal): Promise<Person[]> {
+  const rows = await apiRequest<PersonDto[]>(
+    `/api/clubs/${encodeURIComponent(clubId)}/leaders`,
+    { signal },
+  )
+  return rows.map((r) => ({ user_id: r.id, display_name: r.displayName }))
 }
 
-export async function createAnnouncement(clubId: string, title: string, body: string) {
-  const { error } = await supabase.from('club_announcements').insert({ club_id: clubId, title, body })
-  if (error) throw error
+export async function fetchAnnouncements(
+  clubId: string,
+  signal?: AbortSignal,
+): Promise<Announcement[]> {
+  const page = await apiRequest<PageResponse<NoticeDto>>(
+    `/api/clubs/${encodeURIComponent(clubId)}/announcements?size=50`,
+    { signal },
+  )
+  return page.items.map(mapNoticeDto)
 }
 
-export async function updateAnnouncement(id: string, title: string, body: string) {
-  const { data, error } = await supabase
-    .from('club_announcements')
-    .update({ title, body })
-    .eq('id', id)
-    .select('id')
-  if (error) throw error
-  if (!data || data.length === 0) throw new Error('not allowed')
+export async function createAnnouncement(clubId: string, title: string, body: string): Promise<void> {
+  await apiRequest(`/api/clubs/${encodeURIComponent(clubId)}/announcements`, {
+    method: 'POST',
+    body: { title, body },
+  })
 }
 
-export async function deleteAnnouncement(id: string) {
-  const { data, error } = await supabase
-    .from('club_announcements')
-    .delete()
-    .eq('id', id)
-    .select('id')
-  if (error) throw error
-  if (!data || data.length === 0) throw new Error('not allowed')
+export async function updateAnnouncement(id: string, title: string, body: string): Promise<void> {
+  await apiRequest(`/api/announcements/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: { title, body },
+  })
+}
+
+export async function deleteAnnouncement(id: string): Promise<void> {
+  await apiRequest(`/api/announcements/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
 }
