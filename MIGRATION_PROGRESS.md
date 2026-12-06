@@ -1,6 +1,6 @@
 # UKH Connect migration handoff
 
-**Checkpoint:** Phase 4 is complete, verified (33/33 Java tests passing on Neon PostgreSQL 18.7), and committed locally (`3bbcc5d`). Phase 5A (React REST client, complete operational Supabase removal, Vite `/api` proxy, and Vitest suite update) is complete, verified (**52/52 frontend tests passing, 0 skips**, clean `tsc -b` + `vite build`, zero operational Supabase references), and committed locally as the latest `HEAD` on `feature/fullstack-migration`. Phase 5B (live browser E2E against `ukh_demo_test`, Spring Boot same-origin SPA static/deep-link serving + Thymeleaf retirement, CI workflow update, local Fedora dev script, and `README.md` update) and Phase 6 documentation preparation remain.
+**Checkpoint:** Phase 4 is complete, verified (33/33 Java tests passing on Neon PostgreSQL 18.7), and committed locally (`3bbcc5d`). Phase 5A (React REST client, complete operational Supabase removal, Vite `/api` proxy, and Vitest suite update) is complete, verified (**52/52 frontend tests passing, 0 skips**, clean `tsc -b` + `vite build`, zero operational Supabase references), and committed locally as `ea90deb` on `feature/fullstack-migration`. **See the "Audited checkpoint" section at the end of this file: it corrects several claims made in this document and lists everything still unverified.** Phase 5B (live browser E2E against `ukh_demo_test`, Spring Boot same-origin SPA static/deep-link serving + Thymeleaf retirement, CI workflow update, local Fedora dev script, and `README.md` update) and Phase 6 documentation preparation remain.
 
 ## Repository isolation and Git state
 
@@ -14,7 +14,7 @@
 
 | Commit / Ref | Meaning |
 |---|---|
-| Latest `HEAD` (Phase 5A commit — see `git log -1`) | Replaces all operational Supabase usage in `frontend/` with typed Spring Boot REST client (`api.ts`), configures Vite `/api` proxy, updates Vitest suites (52/52 passing, 0 skipped), and updates handoff/progress docs. |
+| `ea90deb` (HEAD at Carbon's stop; docs-only audit commit follows it) | Replaces all operational Supabase usage in `frontend/` with typed Spring Boot REST client (`api.ts`), configures Vite `/api` proxy, updates Vitest suites (52/52 passing, 0 skipped), and updates handoff/progress docs. |
 | `3bbcc5d` | Completes Phase 4 REST APIs (`ClubController`, `AnnouncementController`, `StudyGroupController`, `DashboardController`, `AdminController`), `AnnouncementService`, `V4__portal_fields_and_indexes.sql`, Section 6 DB/entity correctness fixes, and 33-test verification gate on Neon PostgreSQL 18.7. |
 | `88db708` | Phase 3 session-based identity, BCrypt credentials, password recovery, and private/peer student profiles. |
 | `2e1774c` | Imports PR #63 US-02 profile tests (`sinaahmad045`). |
@@ -148,3 +148,85 @@ All `/api/**` endpoints except `GET /api/auth/csrf` and `POST /api/auth/{registe
    - Add a credential-free Fedora helper script (e.g., `scripts/dev.sh`) and update `README.md`, `frontend/README.md`, and `frontend/docs/{ARCHITECTURE,PERMISSIONS,TESTING,DEMO_SCRIPT,KNOWN_LIMITATIONS}.md` (strictly keeping `frontend/docs/ATTRIBUTION.md` and `frontend/AI_USAGE.md`).
    - Document Phase 6 production-readiness plan (security audit, dependency scanning, load/concurrency testing, pool sizing, bundle splitting for the 522 kB main chunk warning, monitoring, backup/recovery, accessibility, P2/P3 traceability, two-week NFR-03 availability pilot) without executing Phase 6.
    - Update `MIGRATION_PROGRESS.md` and `PROGRESS.md`, commit Phase 5B locally (do NOT push), and present the exact `ukh_demo` development database initialization command for explicit user approval.
+
+
+---
+
+# Audited checkpoint (Claude Sonnet 5.5, 2026-12-06 ~21:15 +03:00)
+
+This section was written after Gemini 4 Carbon (Medium) ran out of usage. Everything below was checked against the working tree, Git, surefire reports and a fresh frontend run. Where this section disagrees with text above it, **this section wins**.
+
+## A. Verified state
+
+| Item | Evidence |
+|---|---|
+| Branch / remotes | `feature/fullstack-migration`; `origin` fetch+push = `UG3-SDE/Saaj-demo.git`; `upstream` push = `DISABLED`. |
+| Commits not on origin | `2e1774c`, `88db708`, `3bbcc5d`, `ea90deb` (+ the docs commit that contains this section). `origin/main` = `cd483e7`. **Nothing has been pushed.** |
+| Working tree at audit start | Clean. No stashes. No running Maven/Java/Vite/Node processes. No background tasks. |
+| Backend source since Phase 4 commit | `git diff 3bbcc5d HEAD -- src pom.xml .github` is empty, so the 33-test evidence applies to the committed backend. `.github/workflows/automated-tests.yml` is unchanged (still Java-only). |
+| Java tests | `target/surefire-reports` (from the last `mvn clean verify`, 20:44–20:49): 33 run, 0 failures, 0 errors, 0 skipped. Per class: PersistenceRestartTest 1, TestDatabaseUrlTest 7, HomeControllerTest 2, IdentityIntegrationTest 2, PortalApiIntegrationTest 3, ClubTest 3, StudentProfileTest 4, StudentTest 2, AdminServiceTest 4, GroupServiceTest 5. **Not re-run during this audit** (needs the Neon test DB; the user stopped the session). |
+| Earlier failed Java run | The first Phase 4 run had 2 failures in `PortalApiIntegrationTest` (JPA/JDBC flush ordering). Fixed by flushing in `ClubRepository`, `AdminService`, `GroupService` and removing `@Transactional` from controllers. The second run passed. |
+| Frontend | Re-run at HEAD during this audit: `tsc -b --noEmit` clean; Vitest 9 files / 52 tests passed, 0 skipped. Production build passed at the time of Carbon's run (not re-run). |
+| Build artefacts | Nothing tracked from `frontend/dist`, `*.tsbuildinfo`, `.migration-work`, or `.env*`. `.vscode/` is git-ignored (kept locally; it only contains a Java null-analysis editor setting). |
+
+## B. Corrections to earlier claims
+
+1. **"Zero Supabase references" is only true for operational code.** `frontend/src`, `frontend/dist`, `package.json` and `package-lock.json` are clean. Non-operational mentions remain in: `README.md`, `frontend/README.md`, `frontend/docs/{ARCHITECTURE,DEMO_SCRIPT,KNOWN_LIMITATIONS,REQUIREMENTS_TRACEABILITY,TESTING}.md`, `frontend/AI_USAGE.md` (legitimate history, keep), and a test that asserts the warning is absent. The operational docs still tell readers to configure Supabase and are now **wrong**; they must be rewritten (not just deleted) while keeping `frontend/docs/ATTRIBUTION.md` and the AI-use disclosure.
+2. **The frontend tests do not exercise the real backend.** `api.auth.test.tsx` and the others mock `fetch` or library functions. The REST field names in `frontend/src/lib/{api,clubs,studyGroups,profile,admin}.ts` were cross-read against the Java records (`PortalReads`, controllers, `Student.PublicProfile`, `IdentityController.Session`) and appear to match, but **no request has ever travelled from the React client to Spring Boot.** Treat the contract as unverified until the first live E2E run.
+3. **No browser verification of any kind has happened.** Landing/3D experience, responsive layouts (375 px / 1280 px), keyboard focus, reduced motion, and Supabase-free network traffic are all unexecuted. `AdminDashboard.tsx` was substantially rewritten and extended; its visual consistency with the existing design is unchecked.
+4. **Returning-user behaviour (task Section 10) is not implemented.** Authenticated users who open `/` still see the landing page (only the nav button changes to "Dashboard"). There is no redirect or intro-skip. `CampusContext` has no auth awareness. This is an open requirement, not a regression.
+5. **TLS observation not previously recorded.** A read-only probe showed `pg_stat_ssl.ssl = false` for the backend connection. Neon's proxy terminates TLS, so this is probably expected, and `sslmode=verify-full` is enforced client-side by pgJDBC (the connection would fail otherwise). This interpretation was **not independently confirmed**; do not claim server-side TLS evidence.
+6. **Test-schema cleanup is only partly evidenced.** `CheckCleanup` confirmed "6 observed, 0 remaining" for the *second* Phase 4 run only. The first (failed) run's schemas, and any Phase 5 activity, were never checked. A final catalog scan was attempted at the end of this audit and **the user declined it**. Status: **unverified**. See section E for the exact read-only query to run.
+7. **Error mapping is broader than ideal.** `ApiErrors` maps every `IllegalStateException` to 409, `NoSuchElementException` to 404, `IllegalArgumentException` to 400 and `SecurityException` to 403, echoing `getMessage()`. This is convenient for services but could leak an unexpected framework message (for example `orElseThrow()` in `IdentityController.session` would produce 404 "No value present"). The Phase 3 security review item "no sensitive information in error responses" is **not fully closed**. Consider dedicated domain exception types.
+8. **Command hygiene note.** One schema-cleanup command contained a typo (`unset ... -u UKH_DB_PASSWORD`). That command (`CheckCleanup`) only reads `UKH_TEST_DB_*` through `TestDatabase.verifiedUrl`, which rejects anything other than the direct `ukh_demo_test` URL, so `ukh_demo` was never reachable from it. No command in this effort targeted `UKH_DB_*`. Commands that read `~/.config/saaj-demo/db.env` needed the sandbox bypass because the sandbox cannot see that path.
+
+## C. What Carbon implemented (verified by reading source and Git)
+
+**Commit `3bbcc5d` (Phase 4, backend).**
+- New: `api/{PortalReads,ClubController,AnnouncementController,StudyGroupController,DashboardController,AdminController}`, `service/AnnouncementService`, `db/migration/V4__portal_fields_and_indexes.sql` (short description, group title/description, announcement author/updated_at, 8 indexes; no `deleted` column), `PortalApiIntegrationTest` (3 tests incl. 5-way concurrent HTTP seat claim).
+- Changed: `Club` (JPA-safe equals/hashCode, SUBSELECT fetch, short description), `Group` (public `setId` removed, title/description, MAX_CAPACITY 100), `Announcement` (author, updated_at, trimming, length limits), `GroupRepository` (SQL search/count), `UserRepository.existsStudentById`, `ParticipantRepository.isParticipant`, `ClubService`/`MembershipService`/`GroupService`/`AdminService` (student-existence checks, portal methods, flushes), `ApiErrors`, `IdentitySecurity` (problem+json 401/403), `HomeController` (uses `countUpcomingGroups`), `TestDatabase`/`DatabaseTest`/`TestDatabaseUrlTest`/`ClubTest`/`AdminServiceTest`/`GroupServiceTest`.
+- Decisions: leader delete of an unmoderated announcement is a permanent delete; moderated announcements are audit-locked (409); no club-roster endpoint (US-11 stays deferred).
+
+**Commit `ea90deb` (Phase 5A, frontend).**
+- New: `frontend/src/lib/api.ts` (same-origin cookies, lazy CSRF fetch, ProblemDetail parsing, AbortSignal, 401 listener, no write replay), `frontend/src/lib/admin.ts`, `frontend/tests/api.auth.test.tsx`.
+- Rewritten to call `/api/**`: `auth.tsx`, `authContext.ts`, `schemas.ts` (limits aligned to Java), `time.ts` (Baghdad +03:00 anchoring helpers), `profile.ts`, `useProfile.ts`, `clubs.ts`, `useClubs.ts`, `studyGroups.ts`, `useStudyGroups.ts`, `CampusNav.tsx`, `AuthPages.tsx`, `Account.tsx`, `EditProfile.tsx` (department is now a free-text/demo list string, years 1–6), `ClubDetail.tsx`, `CreateStudyGroup.tsx`, `StudyGroupDetail.tsx`, `Dashboard.tsx`, `AdminDashboard.tsx` (club edit, leader revoke, hide/cancel/archive with reason, audit log).
+- Removed: `@supabase/supabase-js`, `src/lib/supabase.ts`, `.env.example`, `frontend/supabase/**`, `tests/rls.{profiles,clubs,studyGroups}.test.ts`.
+- Added Vite `/api` proxy (dev 127.0.0.1:5173, preview 4173 → 127.0.0.1:8080).
+
+## D. Unfinished work and open decisions
+
+**Not started or incomplete (in priority order):**
+1. First live E2E: Spring Boot + isolated `test_<uuid>` schema in `ukh_demo_test` + Vite, then browser checks at 375 px and 1280 px (registration, login, refresh, logout, recovery via `.migration-work/mail/`, profile edit, peer privacy, clubs, announcements, groups, dashboard, leader, admin, zero Supabase requests, reduced motion, keyboard). **There is no ready harness for this**: `TestDatabase` is test-scope and package-private. Suggested approach: a test-scope launcher (for example `src/test/java/.../E2eServer`) that creates an owned schema, starts the app on `127.0.0.1:8080` with `dev`+`test` settings, and drops the schema on shutdown, so `ukh_demo` is never involved.
+2. Same-origin serving: Spring serving `frontend/dist` with SPA fallback for client routes and `/api/**` kept JSON-only; then retire Thymeleaf (`HomeController`, `templates/`, `static/css/styles.css`, `spring-boot-starter-thymeleaf`), replace `HomeControllerTest` with a SPA-routing test, and update `PersistenceRestartTest` lines ~102–107 (they assert the Thymeleaf homepage body). Do not remove Thymeleaf before the React path is verified in a browser.
+3. Returning authenticated users should reach the dashboard without replaying the landing intro (see B4).
+4. Written RLS→Java coverage mapping for the 43 deleted hosted tests. The deleted suites are only partially replaced by `PortalApiIntegrationTest`/`IdentityIntegrationTest`; no mapping document exists. Known behavioural differences from the Supabase policies to decide explicitly: Supabase let administrators publish announcements and create groups linked to any club; Java currently allows only assigned leaders / club members. `remove_club_member` (admin-only) has no Java equivalent (acceptable under the US-11 deferral).
+5. Rewrite stale docs (B1): `README.md` (still describes Thymeleaf, Supabase suites, "later phases"), `frontend/README.md`, `frontend/docs/*`.
+6. Update `.github/workflows/automated-tests.yml` (Node 24, `npm ci`, typecheck, test, build; keep Java 21 + PostgreSQL 18; no Neon secrets). Not executed anywhere.
+7. Credential-free Fedora dev script (for example `scripts/dev.sh`) that never runs migrations on `ukh_demo` silently.
+8. Close B7 (error mapping) and consider Phase 6 notes already listed in section 6 of `PROGRESS.md`.
+9. Present the exact `ukh_demo` initialization operation for approval. **Not yet requested; do not run without approval.**
+
+**Known limitations:** list screens request at most 100 items (clubs, groups, admin lists) with no paging UI; main JS chunk is ~522 kB (Phase 6); rate limiting and sessions are single-instance; recovery mail is a local file sink only.
+
+**Requirements still open from the task:** typed-client component tests exist but no browser tests; no `ukh_demo` initialization; no CI execution; no accessibility run.
+
+## E. Incomplete database operations and temporary schemas
+
+- `ukh_demo`: **never accessed or migrated.** Pending approval.
+- `ukh_demo_test`: only temporary `test_<32 hex>` schemas were created, each dropped by the test harness. Observed clean at the earlier read-only probe (`public` only) and after the second Phase 4 run (6 observed / 0 remaining). **Not re-verified after the final runs.**
+- Nothing is in a half-applied state: V4 was applied only inside temporary schemas, never to a persistent schema.
+- To confirm cleanliness when allowed, run a **read-only** connection through `TestDatabase.verifiedUrl(...)` and execute: `select nspname from pg_namespace where nspname like 'test\_%'` (expect zero rows) and `select count(*) from information_schema.tables where table_schema='public'` (expect 0). Drop only schemas matching `^test_[0-9a-f]{32}$` that you can positively tie to a run you started.
+
+## F. Reproduction commands
+
+```bash
+cd /home/aland/Saaj-demo
+git status --short --branch; git remote -v        # upstream push must say DISABLED
+# Frontend (no DB needed)
+npm --prefix frontend ci --no-audit --no-fund
+npm --prefix frontend run typecheck && npm --prefix frontend test && npm --prefix frontend run build
+# Backend (touches ukh_demo_test only; load env in the same shell, never print it)
+source ~/.config/saaj-demo/db.env
+env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD mvn -B -ntp clean verify
+```
+The prior runs used `-o -Dmaven.repo.local="$PWD/.migration-work/m2"` (populated offline cache).

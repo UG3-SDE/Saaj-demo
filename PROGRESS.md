@@ -14,7 +14,7 @@
   - **Verified Milestones:**
     - `88db708` — Phase 3 identity & private profiles.
     - `3bbcc5d` — Phase 4 REST APIs, V4 Flyway migration, and DB/entity safety fixes (**33/33 Java tests passing**, 0 residual schemas).
-    - Latest `HEAD` — Phase 5A React REST integration & complete operational Supabase removal (**52/52 Vitest tests passing**, 0 skips, clean `tsc -b` & `vite build`).
+    - `ea90deb` — Phase 5A React REST integration & complete operational Supabase removal (**52/52 Vitest tests passing**, 0 skips, clean `tsc -b` & `vite build`). Frontend suite re-run at HEAD during the 2026-12-06 audit: typecheck clean, 52/52 passing. Frontend tests use mocked `fetch`; no live frontend-to-backend run has occurred.
 
 ---
 
@@ -81,7 +81,7 @@
 - [x] Centralized typed REST client (`frontend/src/lib/api.ts`) with cookie credentials, CSRF token management, `ProblemDetail` error parsing, `AbortSignal`, and 401 session-expiration handling
 - [x] Complete removal of `@supabase/supabase-js` (`package.json` & `package-lock.json`), `frontend/src/lib/supabase.ts`, `frontend/.env.example`, `frontend/supabase/`, and hosted `rls.*.test.ts` suites
 - [x] Zero operational Supabase strings in `frontend/src`, `frontend/dist`, `package.json`, and `package-lock.json`
-- [x] Preserved 3D/photographic campus landing experience, animations, responsive components, and reduced-motion fallbacks
+- [ ] Preserved 3D/photographic campus landing experience, animations, responsive components, and reduced-motion fallbacks *(landing source untouched, but NOT browser-verified; returning-user dashboard-without-intro behaviour is not implemented)*
 
 ### Database
 - [x] Flyway `V1`, `V1.1`, `V2`, `V3`, and `V4` verified on Neon PostgreSQL 18.7 (`ukh_demo_test`)
@@ -129,7 +129,7 @@
 | 2026-12-06 | `6403142`, `2cd5747`, `cd483e7` | Integrated SAAJ PR #62 PostgreSQL persistence, verified isolated Neon PostgreSQL 18.7 schemas and concurrency, merged Phases 1–2 into `Saaj-demo` `main`. |
 | 2026-12-06 | `2e1774c`, `88db708` | Imported PR #63 profile tests and implemented Phase 3 Spring Security sessions, BCrypt credentials, password recovery, and private/peer student profiles (26 Java tests passing). |
 | 2026-12-06 | `3bbcc5d` | Completed Phase 4 REST APIs, finalized `V4__portal_fields_and_indexes.sql`, resolved Section 6 DB/entity safety & performance issues, and verified 33/33 Java tests with 0 residual schemas on `ukh_demo_test`. |
-| 2026-12-06 | Phase 5A checkpoint | Implemented typed REST client (`api.ts`), removed `@supabase/supabase-js` and all operational Supabase files, wired all React routes/components (including US-13/US-14 admin controls & Baghdad `+03:00` time anchoring), configured Vite `/api` proxy, and verified 52/52 Vitest tests + clean production build. |
+| 2026-12-06 | `ea90deb` (Phase 5A) | Implemented typed REST client (`api.ts`), removed `@supabase/supabase-js` and all operational Supabase files, wired all React routes/components (including US-13/US-14 admin controls & Baghdad `+03:00` time anchoring), configured Vite `/api` proxy, and verified 52/52 Vitest tests + clean production build. |
 
 ---
 
@@ -150,3 +150,44 @@
 - **Development database (`ukh_demo`) initialization** — do not run without explicit approval.
 - **GitHub push** — do not push commits without explicit approval.
 - **Phase 6 execution** — document only; do not execute without approval.
+
+---
+
+## 7. Audit & Handover Checkpoint (Claude Sonnet 5.5, 2026-12-06)
+
+Full detail is in the "Audited checkpoint" section of `MIGRATION_PROGRESS.md`. Summary:
+
+**Verified:** branch/remotes safe (`upstream` push `DISABLED`, nothing pushed); working tree was clean; no running processes; backend source unchanged since `3bbcc5d`; surefire reports show 33/33 Java tests passing; frontend typecheck clean and 52/52 Vitest passing at HEAD.
+
+**Corrections to earlier text:**
+- Supabase is gone from operational code only. `README.md`, `frontend/README.md` and `frontend/docs/*` still describe it and are now wrong.
+- Frontend tests are mocked; the React-to-Spring contract has never been run end to end.
+- No browser verification has happened; the returning-user "skip the landing intro" requirement is not implemented.
+- Test-schema cleanup is evidenced for one earlier run only; a final read-only scan was declined by the user, so it is **unverified**.
+- Error mapping in `ApiErrors` is broad and may echo unexpected exception messages.
+
+**Test status (honest):**
+
+| Suite | Result | Notes |
+|---|---|---|
+| Java (`mvn clean verify`, `ukh_demo_test`) | 33 passed / 0 failed / 0 skipped | From surefire reports; not re-run during audit |
+| Java, first Phase 4 attempt | 31 passed / 2 failed | Fixed (flush ordering); superseded by the passing run |
+| Frontend typecheck | pass | Re-run at HEAD |
+| Frontend Vitest | 52 passed / 0 failed / 0 skipped | Re-run at HEAD; all mocked |
+| Frontend production build | pass (Carbon's run) | Not re-run; 522 kB main chunk warning |
+| Browser E2E (375 px / 1280 px) | **not executed** | |
+| Live React-to-Spring contract run | **not executed** | |
+| GitHub Actions | **not executed / workflow not updated** | |
+| Leaked-schema scan of `ukh_demo_test` | **not executed (declined)** | |
+| 43 deleted hosted RLS tests | **not mapped to replacements in writing** | Partially covered by Java integration tests |
+
+**Exact next steps (in order):**
+1. Read-only check of `ukh_demo_test` for leftover `test_<32 hex>` schemas (needs user approval to run).
+2. Build a test-scope launcher that starts Spring Boot on an owned temporary schema, then run the live browser E2E and fix any contract mismatches.
+3. Implement same-origin SPA serving with deep-link fallback, then retire Thymeleaf and update `HomeControllerTest` and `PersistenceRestartTest`.
+4. Implement returning-user dashboard access without replaying the intro.
+5. Write the RLS-to-Java coverage mapping and decide the admin-authoring differences.
+6. Rewrite `README.md`, `frontend/README.md`, `frontend/docs/*`; update the CI workflow; add the Fedora dev script.
+7. Tighten `ApiErrors`; then present the `ukh_demo` initialization plan for approval.
+
+**Pending approvals:** `ukh_demo` initialization; any GitHub push; Phase 6 execution. None requested or performed.
