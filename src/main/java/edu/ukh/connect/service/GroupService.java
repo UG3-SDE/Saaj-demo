@@ -1,0 +1,148 @@
+package edu.ukh.connect.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import edu.ukh.connect.model.Group;
+import edu.ukh.connect.repository.ClubRepository;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import edu.ukh.connect.repository.GroupRepository;
+import edu.ukh.connect.repository.ParticipantRepository;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+
+/** Persists study groups and serializes seat and lifecycle changes on the group row. */
+@Service
+@Transactional
+public class GroupService {
+    private static final ZoneId BAGHDAD = ZoneId.of("Asia/Baghdad");
+    private static final int MIN_CAPACITY = 2;
+    private final ClubRepository clubs;
+    private final GroupRepository groups;
+    private final ParticipantRepository participants;
+
+    public GroupService(ClubRepository clubs, GroupRepository groups, ParticipantRepository participants) {
+        this.groups = groups;
+        this.participants = participants;
+        this.clubs = Objects.requireNonNull(clubs);
+    }
+
+    public Group createGroup(String courseTopic, LocalDateTime meetingDateTime,
+            String venue, int maxCapacity, Long organizerId, Long clubId) {
+        if (organizerId == null || organizerId <= 0 || !eligible(organizerId, clubId)) {
+            throw new IllegalArgumentException("Invalid organizer or club membership.");
+        }
+        validateDetails(courseTopic, meetingDateTime, venue, maxCapacity);
+        Group group = new Group(courseTopic, meetingDateTime, venue, maxCapacity,
+            organizerId, clubId);
+        groups.saveAndFlush(group);
+        participants.add(group.getId(), organizerId);
+        return group;
+    }
+
+    public List<Group> getAllGroups() {
+        return groups.findAll(org.springframework.data.domain.Sort.by("id"));
+    }
+
+    public Optional<Group> getGroupById(Long id) {
+        return id == null ? Optional.empty() : groups.findById(id);
+    }
+
+    public List<Group> searchGroups(String keyword) {
+        return searchGroups(keyword, null, false);
+    }
+
+    public List<Group> searchGroups(String keyword, Long clubId,
+            boolean availableOnly) {
+        String term = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        LocalDateTime now = LocalDateTime.now(BAGHDAD);
+        return getAllGroups().stream()
+                .filter(g -> g.isActive(now))
+                .filter(g -> clubId == null || clubId.equals(g.getClubId()))
+                .filter(g -> !availableOnly || g.hasAvailableSeat(participants.count(g.getId())))
+                .filter(g -> g.getCourseTopic().toLowerCase(Locale.ROOT).contains(term)
+                        || g.getVenue().toLowerCase(Locale.ROOT).contains(term))
+                .toList();
+    }
+
+    public boolean joinGroup(Long groupId, Long studentId) {
+        Group group = groupId == null ? null : groups.lockById(groupId).orElse(null);
+        if (group == null || studentId == null || studentId <= 0
+                || !eligible(studentId, group.getClubId())) {
+            return false;
+        }
+        return group.isJoinable(participants.count(groupId), LocalDateTime.now(BAGHDAD))
+                && participants.add(groupId, studentId);
+    }
+
+    public boolean leaveGroup(Long groupId, Long studentId) {
+
+        Group group = groupId == null ? null : groups.lockById(groupId).orElse(null);
+
+        if (group == null
+                || group.getOrganizerId().equals(studentId)
+                || !group.isActive(LocalDateTime.now(BAGHDAD))) {
+            return false;
+        }
+
+        return participants.remove(groupId, studentId);
+    }
+
+    public boolean editGroup(Long groupId, Long requesterId, String courseTopic,
+            LocalDateTime meetingDateTime, String venue, int maxCapacity) {
+        Group group = groupId == null ? null : groups.lockById(groupId).orElse(null);
+        
+        if (!canManage(group, requesterId)) {
+            return false;
+        }
+
+        validateDetails(courseTopic, meetingDateTime, venue, maxCapacity);
+        int occupiedSeats = participants.count(groupId);
+        if (maxCapacity < occupiedSeats) {
+            throw new IllegalArgumentException("Capacity is below the participant count.");
+        }
+        group.updateDetails(
+            courseTopic,
+            meetingDateTime,
+            venue,
+            maxCapacity,
+            occupiedSeats);
+        return true;
+    }
+
+    public boolean cancelGroup(Long groupId, Long requesterId) {
+        Group group = groupId == null ? null : groups.lockById(groupId).orElse(null);
+        if (!canManage(group, requesterId)) {
+            return false;
+        }
+        group.cancel();
+        return true;
+    }
+
+    private boolean eligible(Long studentId, Long clubId) {
+        return clubId == null || clubs.lockById(clubId)
+                .map(club -> !club.isArchived() && club.isMember(studentId))
+                .orElse(false);
+    }
+
+    private boolean canManage(Group group, Long requesterId) {
+
+        return group != null
+                && group.getOrganizerId().equals(requesterId)
+                && group.isActive(LocalDateTime.now(BAGHDAD));
+    }
+
+    private void validateDetails(String topic, LocalDateTime time, String venue, int capacity) {
+        if (topic == null || topic.isBlank() || venue == null || venue.isBlank()) {
+            throw new IllegalArgumentException("Topic and venue are required.");
+        }
+        if (time == null || !time.isAfter(LocalDateTime.now(BAGHDAD))) {
+            throw new IllegalArgumentException("Meeting time must be in the future.");
+        }
+        if (capacity < MIN_CAPACITY) {
+            throw new IllegalArgumentException("Capacity must be at least two.");
+        }
+    }
+}
