@@ -134,7 +134,7 @@ public class PortalReads {
             clubFilter = " and g.club_id = ?";
             params.add(parsePositiveId(safeClubId, "Club ID"));
         }
-        return page(GROUP + " where (? or g.status <> 'ARCHIVED') and " + scopeFilter + " and " + timeFilter + """
+        return page(GROUP + " where (? or g.status <> 'ARCHIVED') and " + scopeFilter + " and " + timeFilter + "\n" + """
                 and (? = '' or lower(g.course_topic) = lower(?))
                 and (? = '' or strpos(lower(coalesce(g.title, g.course_topic)), lower(?)) > 0
                     or strpos(lower(g.course_topic), lower(?)) > 0 or strpos(lower(g.venue), lower(?)) > 0)

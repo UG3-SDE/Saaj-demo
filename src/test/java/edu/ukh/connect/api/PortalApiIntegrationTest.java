@@ -376,6 +376,12 @@ class PortalApiIntegrationTest extends DatabaseTest {
         Actor peerMember = registerAndLogin("peerMember", "198.51.100.32");
         Actor nonMember = registerAndLogin("nonMember", "198.51.100.33");
 
+        mvc.perform(get("/api/study-groups").session(organizer.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+        mvc.perform(get("/api/study-groups").param("state", "upcoming").param("scope", "mine")
+                .session(organizer.session())).andExpect(status().isOk());
+
         String futureIso = OffsetDateTime.now(AdminService.BAGHDAD_ZONE).plusDays(3).withNano(0).toString();
         String pastIso = OffsetDateTime.now(AdminService.BAGHDAD_ZONE).minusHours(2).withNano(0).toString();
 

@@ -238,3 +238,7 @@ Resumed from clean dc48db2. The 33 passing Java Surefire cases and unchanged bac
 ### Directory pagination checkpoint
 
 Club, group, participant, announcement and admin lists now follow the REST hasMore flag before applying the existing UI filters. Each HTTP request retains its bounded page size. Typecheck, 53 Vitest cases and the Vite production build passed. The live walkthrough exposed a separate default study-group SQL failure that the earlier 33-case Java gate missed. Verify the repaired query, then repeat the same-origin administrator and student walkthrough.
+
+### Phase 4 REST regression verification
+
+Corrected the SQL fragment boundary used by the study-group directory and admin group listing. All three PortalApiIntegrationTest workflows passed against an owned PostgreSQL 18 ukh_demo_test schema, including new authenticated default and upcoming/mine reads and the five-way seat claim. See docs/requirements/hosted-policy-coverage.md for all 43 original policy cases, including endpoint restrictions with indirect coverage. Next verify the compiled React application, recovery and moderation in a live browser.
