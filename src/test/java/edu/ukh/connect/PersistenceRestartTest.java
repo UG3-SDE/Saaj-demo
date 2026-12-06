@@ -16,7 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
@@ -29,14 +29,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Starts two independent application contexts against the same migrated PostgreSQL schema. */
 class PersistenceRestartTest {
-    private final String schema = "restart_" + UUID.randomUUID().toString().replace("-", "");
+    private final TestDatabase database = new TestDatabase();
+
+    @AfterEach
+    void cleanSchema() {
+        database.close();
+    }
 
     private ServletWebServerApplicationContext start() {
         return (ServletWebServerApplicationContext) new SpringApplicationBuilder(UkhConnectApplication.class)
                 .profiles("test").run("--server.port=0", "--server.address=127.0.0.1",
-                        "--spring.flyway.schemas=" + schema,
-                        "--spring.jpa.properties.hibernate.default_schema=" + schema,
-                        "--spring.datasource.hikari.connection-init-sql=set search_path to " + schema);
+                        "--spring.datasource.url=" + database.url(),
+                        "--spring.flyway.schemas=" + database.schema,
+                        "--spring.jpa.properties.hibernate.default_schema=" + database.schema,
+                        "--spring.datasource.hikari.connection-init-sql=set search_path to " + database.schema);
     }
 
     @Test

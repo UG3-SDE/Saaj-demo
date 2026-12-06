@@ -54,6 +54,34 @@ class GroupServiceTest extends DatabaseTest {
         assertEquals(1, participants.count(id));
     }
 
+    @Test
+    void capacityReductionAndFinalSeatClaimSerialize() throws Exception {
+        Long organizer = createStudent();
+        Long student = createStudent();
+        LocalDateTime meeting = LocalDateTime.now(AdminService.BAGHDAD_ZONE).plusDays(1);
+        Long id = service.createGroup("Race", meeting, "Library", 3, organizer, null).getId();
+        assertTrue(service.joinGroup(id, createStudent()));
+        var start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var join = pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return service.joinGroup(id, student);
+            });
+            var shrink = pool.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                try {
+                    return service.editGroup(id, organizer, "Race", meeting, "Library", 2);
+                } catch (IllegalArgumentException occupied) {
+                    return false;
+                }
+            });
+            boolean joined = join.get(30, TimeUnit.SECONDS);
+            assertEquals(!joined, shrink.get(30, TimeUnit.SECONDS));
+            assertEquals(joined ? 3 : 2, participants.count(id));
+            assertEquals(participants.count(id), service.getGroupById(id).orElseThrow().getMaxCapacity());
+        }
+    }
+
     private Long createStudent() {
         return users.saveAndFlush(new Student("Demo", "Science", 2, List.of(), List.of())).getUserId();
     }

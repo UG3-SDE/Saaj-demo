@@ -6,38 +6,46 @@ A web-based platform for university clubs and study groups at the University of 
 
 UKH Connect aims to improve student collaboration by providing a centralized platform where students can discover campus clubs, receive announcements, and organize study groups.
 
-## Run locally
+## Verify the migration branch
 
-Install a JDK 21, Maven 3.6.3 or later, and PostgreSQL 16 with its command-line tools. Check Java with `mvn -version`. The first build downloads dependencies from Maven Central.
+Use Java 21, Maven 3.9.11, Node 24 and npm. The integration suite expects the
+existing `UKH_TEST_DB_URL`, `UKH_TEST_DB_USER` and `UKH_TEST_DB_PASSWORD`
+environment variables. From this repository on Fedora, run:
 
-As a local PostgreSQL administrator, create a password-protected application role and two databases. Enter a new local password at the prompt.
-
-```sh
-createuser -h localhost -U postgres --pwprompt ukh_app
-createdb -h localhost -U postgres --owner=ukh_app ukh_dev
-createdb -h localhost -U postgres --owner=ukh_app ukh_test
+```bash
+env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD mvn -B -ntp clean verify
 ```
 
-Set the following variables in the terminal that will run Maven. This example uses PowerShell 7. On other shells, export the same names and values and enter the password privately.
+The test harness validates the direct Neon URL and requests pgJDBC
+`verify-full` with the system CA bundle at `/etc/ssl/certs/ca-certificates.crt`.
+It checks the connected database name (`ukh_demo_test`) and PostgreSQL major
+version (18) before creating a randomly named schema. The test identity needs
+permission to create and remove its own schemas. Restart tests reopen the same
+schema across application contexts. Tests remove their schemas on normal
+completion. GitHub Actions uses a disposable PostgreSQL 18 loopback service.
 
-```powershell
-$env:UKH_DB_URL = 'jdbc:postgresql://localhost:5432/ukh_dev'
-$env:UKH_DB_USER = 'ukh_app'
-$env:UKH_DB_PASSWORD = Read-Host 'Local PostgreSQL password' -MaskInput
-$env:UKH_TEST_DB_URL = 'jdbc:postgresql://localhost:5432/ukh_test'
-$env:UKH_TEST_DB_USER = $env:UKH_DB_USER
-$env:UKH_TEST_DB_PASSWORD = $env:UKH_DB_PASSWORD
-mvn clean verify
-mvn spring-boot:run "-Dspring-boot.run.profiles=dev"
+The frontend is the preserved Loxoshi React application. To verify it without
+inheriting database or hosted Supabase credentials, use a clean checkout with
+no frontend dotenv overrides:
+
+```bash
+mkdir -p .migration-work
+(cd frontend && env -i PATH="$PATH" HOME="$PWD/../.migration-work" sh -ec 'npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build')
 ```
 
-Open [the homepage](http://localhost:8080/). Stop the application with Ctrl+C. The packaged alternative is `java -jar target/ukh-connect-0.1.0-SNAPSHOT.jar --spring.profiles.active=dev`. Restart against the same database to retain data.
+The hosted Supabase policy suites skip when their service configuration is absent.
+The campus animations, public and authenticated route trees are under
+`frontend/`. The frontend keeps its original notices in `frontend/docs/ATTRIBUTION.md`
+and its disclosure in `frontend/AI_USAGE.md`.
 
 ### Schema and migrations
 
-PostgreSQL 16, Spring Data JPA, Hibernate and Flyway are the Phase 2 choices proposed for team approval. Flyway creates the schema on startup. Hibernate validates mappings. Add a new versioned SQL script in `src/main/resources/db/migration/` for each schema change. Keep applied scripts intact.
-
-The default profile uses schema migrations only. The `dev` and `test` profiles also apply the versioned fixture in `db/demo/` once per schema. Use a dedicated development database for that fixture. It creates synthetic profiles, four clubs and two upcoming groups. Meeting times are local to Asia/Baghdad. The examples retain their dates on restart and eventually become past sessions. The test profile uses separate connection variables and creates isolated schemas in the test database on every Maven run.
+Flyway manages the schema and Hibernate validates the mappings. Test migrations
+include synthetic campus fixtures. The demo groups are scheduled relative to
+the seed date in Asia/Baghdad. The default application configuration disables
+automatic migration. Applying migrations to `ukh_demo` requires separate
+approval. Keep applied versioned scripts intact and add schema changes under
+`src/main/resources/db/migration/`.
 
 | Tables | Relationship and code owner |
 |---|---|
@@ -71,11 +79,20 @@ Application code starts in `src/main/java/edu/ukh/connect/`. Keep `UkhConnectApp
 - Study group creation and joining with capacity limits
 - Student, club leader, and administrator dashboards
 
+## Later migration phases
+
+| Phase | Implementation and acceptance |
+|---|---|
+| 3. Identity and profiles | Implement Spring Security sessions, cookie flags, CSRF, session rotation and expiry, login and password-recovery rate limits, single-use resets and private profile DTOs. Test role enforcement and two-account privacy. |
+| 4. REST workflows | Expose the team services through transactional APIs. Use bounded pagination with stable ordering and indexed database filtering. Check page boundaries, query counts, concurrent writes and authorization. |
+| 5. Frontend integration | Replace the Supabase adapters with REST calls. Compare landing and dashboard states against the visual baselines. Test keyboard access, focus, reduced motion, fallback rendering, mobile and desktop layouts and deep links. |
+| 6. Production readiness | Document deployment, environment configuration, recovery and monitoring. Run dependency vulnerability scans and a security audit. Measure latency and pool use with realistic data, concurrency and warm/cold starts. Record evidence against every P2 and P3 requirement, including the two-week availability pilot and explicitly deferred stories. |
+
 ## Technologies
 
 - **Programming Language:** Java
 - **Backend Framework:** Spring Boot
-- **Frontend:** HTML, CSS, JavaScript, Thymeleaf
+- **Frontend:** React and TypeScript under `frontend/`, with the Java MVC demo served by Thymeleaf
 - **Architecture:** Layered MVC
 - **Version Control:** Git & GitHub
 - **Development Methodology:** Scrum
