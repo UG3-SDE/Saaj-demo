@@ -49,6 +49,7 @@ Run these from the repository root after the frontend build. Browser verificatio
 ```bash
 env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD mvn -B -ntp clean verify
 env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD BROWSER_PACKAGED=1 mvn -B -ntp -Dtest=BrowserIT test
+env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD -u BROWSER_PACKAGED mvn -B -ntp -Dtest=BrowserIT test
 ```
 
 The integration suite uses `UKH_TEST_DB_URL`, `UKH_TEST_DB_USER` and `UKH_TEST_DB_PASSWORD`, verifies TLS and checks `ukh_demo_test` and PostgreSQL 18 before creating its own random schema. Restart tests reopen the same schema. Browser recovery uses a temporary local mail sink. CI runs the Java and frontend suites against a disposable PostgreSQL 18 service. The live browser check is a separate local command.

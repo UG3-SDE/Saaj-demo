@@ -1,10 +1,12 @@
 # UKH Connect — Full-Stack Migration Progress Tracker
 
-## Current verified checkpoint — Spring-served portal
+## Current verified checkpoint — Phases 4 and 5 complete
 
 On feature/fullstack-migration the regular Maven verification passed 34/34, including restart and concurrent-seat tests. BrowserIT passed separately using Spring-served Vite assets, real HTTP sessions and PostgreSQL 18.7 on ukh_demo_test. The walkthrough exercised 1280px and 375px widths, campus overview keyboard access, session restoration, single-use password recovery through a local sink, private profile separation, club/group membership, organizer removals, leadership, announcement CRUD, club administration and direct moderation. Network assertions found zero Supabase requests and zero API responses with status 500 or higher. Five Flyway migrations including synthetic fixtures applied through V4 on the owned test schema. The executable JAR contains the entry point, JavaScript and campus assets.
 
-The frontend passed typechecking, 54 Vitest cases and the production build. The separate Vite proxy walkthrough is the remaining live gate. The historical sections below record earlier milestones and failures. The pending approvals are development database initialization, any remote push and Phase 6. The historical schema inventory has not been verified.
+The locked frontend install passed from the local npm cache in an isolated directory. Typechecking, 54 Vitest cases and the production build passed. BrowserIT then passed independently through the Vite development proxy as well. The same expanded walkthrough passed on both origins. All current frontend/dist files matched their bytes in the executable JAR. The build reports a chunk larger than 500 kB. Remote CI, pixel-by-pixel design comparison, production performance and a full accessibility audit have not been run.
+
+Reproduce from the repository root using the Fedora commands in README.md. Run the frontend build first, then Maven verify, then BrowserIT once with BROWSER_PACKAGED=1 and once with the variable unset. The tested live-suite implementation is in local commit 7d3bbe4. No further Phase 4/5 implementation is pending. To use ukh_demo for the first time, obtain explicit initialization approval. Phase 6 and remote publication remain separate decisions. The historical sections below record earlier milestones and failures. The pending approvals are development database initialization, any remote push and Phase 6. The historical schema inventory has not been verified.
 
 ### Earlier checkpoints
 
