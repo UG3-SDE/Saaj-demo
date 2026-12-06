@@ -207,3 +207,7 @@ Corrected the SQL fragment boundary used by the study-group directory and admin 
 ### Keyboard, profile and moderation UI checkpoint
 
 The campus overview now moves focus inside the dialog, cycles it and restores it on Escape. The profile form waits for its persisted values before accepting input. A regression run had caught the old display name being reinserted during typing. The administrator can reveal records beyond the first ten for moderation. Typecheck, all 53 Vitest cases and the production build passed together after the fixes. Next finish the live same-origin, development-proxy and restart checks.
+
+### Same-origin routing and restart checkpoint
+
+Removed the superseded Thymeleaf demo and moved the compiled Vite site into Spring Boot static resources. Existing history retains the original templates and authors. All three SpaRoutingTest cases passed (including refresh, assets and JSON authentication errors). PersistenceRestartTest passed after restarting Spring on the same schema, signing in over HTTP and reading the persisted club via the REST directory. Development startup and verification commands are in README.md. The development URL guard was exercised with the Maven launch mocked, without a development database connection. Next finish the expanded browser suite on both origins and the full Maven regression gate.

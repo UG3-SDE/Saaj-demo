@@ -10,6 +10,9 @@ import edu.ukh.connect.repository.ParticipantRepository;
 import edu.ukh.connect.repository.UserRepository;
 import edu.ukh.connect.service.AdminService;
 import edu.ukh.connect.service.GroupService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.ukh.connect.identity.IdentityService;
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -38,7 +41,7 @@ class PersistenceRestartTest {
 
     private ServletWebServerApplicationContext start() {
         return (ServletWebServerApplicationContext) new SpringApplicationBuilder(UkhConnectApplication.class)
-                .profiles("test").run("--server.port=0", "--server.address=127.0.0.1",
+                .profiles("test").run("--server.port=0", "--server.address=127.0.0.1", "--server.servlet.session.cookie.secure=false",
                         "--spring.datasource.url=" + database.url(),
                         "--spring.flyway.schemas=" + database.schema,
                         "--spring.jpa.properties.hibernate.default_schema=" + database.schema,
@@ -51,7 +54,9 @@ class PersistenceRestartTest {
         Long userId;
         Long announcementId;
         Long groupId;
+        String password = java.util.UUID.randomUUID().toString();
         try (var first = start()) {
+            first.getBean(IdentityService.class).register("restart@example.test", password, "Restart student");
             JdbcTemplate sql = first.getBean(JdbcTemplate.class);
             Student student = new Student("Demo lead", "Engineering", 3, List.of("CSE301"), List.of("Chess"));
             userId = first.getBean(UserRepository.class).saveAndFlush(student).getUserId();
@@ -103,8 +108,22 @@ class PersistenceRestartTest {
             var page = HttpClient.newHttpClient().send(HttpRequest.newBuilder(home).GET().build(),
                     HttpResponse.BodyHandlers.ofString());
             assertEquals(200, page.statusCode());
-            assertTrue(page.body().contains("Persistence club"));
-            assertTrue(page.body().contains("UKH Movie Club"));
+            assertTrue(page.body().contains("id=\"root\""));
+            var client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+            var json = second.getBean(ObjectMapper.class);
+            var csrf = json.readTree(client.send(HttpRequest.newBuilder(home.resolve("/api/auth/csrf")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body());
+            var login = HttpRequest.newBuilder(home.resolve("/api/auth/login"))
+                    .header("Content-Type", "application/json")
+                    .header(csrf.get("headerName").asText(), csrf.get("token").asText())
+                    .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(java.util.Map.of(
+                            "email", "restart@example.test", "password", password)))).build();
+            assertEquals(200, client.send(login, HttpResponse.BodyHandlers.discarding()).statusCode());
+            var directory = client.send(HttpRequest.newBuilder(home.resolve("/api/clubs")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertEquals(200, directory.statusCode());
+            assertTrue(directory.body().contains("Persistence club"));
+            assertTrue(directory.body().contains("UKH Movie Club"));
         }
     }
 }

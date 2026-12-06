@@ -3,3 +3,5 @@
 
 /.migration-work/
 /.vscode/
+
+/scripts/__pycache__/

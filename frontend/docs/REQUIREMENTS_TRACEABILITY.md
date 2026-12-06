@@ -1,5 +1,7 @@
 # Phase 1 Requirements Traceability Matrix
 
+> Historical Loxoshi design record. For current server configuration, permissions, setup and test commands, use the [integrated project README](../../README.md) and [migration checkpoint](../../MIGRATION_PROGRESS.md). Hosted setup steps below describe the pre-migration prototype.
+
 Source of truth: Official UKH Connect corrected P2 requirements (`02_REQUIREMENTS.md`) and P3 backlog (`12_BACKLOG_REFERENCE.md`).
 
 > **Scope note**: Only Phase 1 functional items (`US-02`, `US-03`, deferred `US-11`) and Phase 1-relevant non-functional requirements (`NFR-01`, `NFR-06`, `NFR-07`, `NFR-08`, `NFR-09`) are evaluated below. Later-phase stories (`US-07`–`US-10` lifecycle refinements, `US-13` leader-removal UI, `US-14` direct moderation) are not marked complete here.
