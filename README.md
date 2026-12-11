@@ -1,158 +1,151 @@
-# UKH Connect
+<div align="center">
 
-A web-based platform for university clubs and study groups at the University of Kurdistan Hewlêr (UKH).
+# UKHConnect
 
-## About the Project
+**The modern digital campus platform for the University of Kurdistan Hewlêr (UKH).**
 
-UKH Connect aims to improve student collaboration by providing a centralized platform where students can discover campus clubs, receive announcements, and organize study groups.
+*Unified daily schedules, academic calendar, university-wide lecture timetables, free classroom finder, student clubs, and course study groups — crafted with a frosted-glass campus experience.*
 
-## Run on Fedora
+[![Java 21](https://img.shields.io/badge/Java-21-0b1a36?style=flat-square&logo=openjdk&logoColor=white)](https://adoptium.net/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.5-1b376b?style=flat-square&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![React & TypeScript](https://img.shields.io/badge/React%20%2B%20TypeScript-Vite-2563eb?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-0b1a36?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![PWA Ready](https://img.shields.io/badge/PWA-Installable-1d4ed8?style=flat-square)](frontend/public/manifest.webmanifest)
 
-Use Java 21, Maven 3.9.11, Node 24, npm and Python 3. From the demo checkout, install and compile the React application before packaging or verifying Java. The Maven resources step copies the built site into the Spring Boot JAR. The Java route regression checks for the compiled entry point.
+</div>
 
-```bash
-git clone --branch feature/fullstack-migration https://github.com/UG3-SDE/Saaj-demo.git
-cd Saaj-demo
-(cd frontend && npm ci --no-audit --no-fund && npm run typecheck && npm test && npm run build)
+---
+
+## ✨ What UKHConnect Does
+
+UKHConnect brings everyday student life at UKH into one cohesive, fast, and privacy-conscious web application.
+
+### 🗓️ My Day — Your Personalized Academic Workspace
+- **Time-aware greeting & daily summary** in `Asia/Baghdad` showing lectures today, joined study groups, remaining commitments, and estimated timetable gaps.
+- **Next Up / Happening Now card** with live automatic countdowns and quick access to lecture rooms or study group details.
+- **Unified daily timeline** merging confirmed personal lectures and joined/organized study groups chronologically — with **smart timetable gap cards** that launch the Study Group Planner prefilled for open windows (and automatically disable expired gaps).
+- **Next academic day preview** respecting the UKH Saturday–Thursday teaching week, verified holidays, and Friday study groups.
+
+### 📅 Unified Academic Calendar (`/calendar`)
+- **Four responsive views:** `Day`, `Week` (Saturday–Friday), `Month`, and accessible `Agenda` (default on mobile).
+- **Filter-independent conflict detection** distinguishing confirmed interval overlaps from possible overlaps on unknown-duration study groups.
+- **Official UKH AY26–27 Semester I boundaries** (`2026-09-27` to `2026-12-24`) and UKH Recognised Holidays built in.
+- **RFC 5545 `.ics` calendar export** scoped to your selected range and categories.
+
+### 🏫 University-Wide Lecture Timetable & Free Rooms (`/schedules`)
+- **Unrestricted campus browsing** across all **10 UKH departments** and **868 lecture sessions** (AY26–27 Semester I, V08) with Weekly Grid and List views, cascading Department → Level → Major filters, and instant search.
+- **My Courses & section pinning:** match enrolled courses accurately without duplicate section clutter; pin specific sections independently of active filters.
+- **Empty Classroom Finder (Free Rooms):** spot classrooms with no scheduled lecture at any UKH day/time, filter by floor/wing and minimum free window (`30m`–`2h+`), and launch a study group in that room with one click.
+
+### 🤝 Study Groups, Clubs & Campus Governance
+- **Smart Study Group Planner:** pick any UKH course and cohort to surface existing open groups or schedule in a free gap between lectures, backed by transactional seat-locking to prevent overbooking.
+- **Student Clubs & Announcements:** discover active clubs, join/leave, and read club leader announcements in one place.
+- **Club Creation Proposals (US-11):** students can propose new clubs directly from `/clubs`; administrators review, approve (auto-creating the club and assigning the founding leader under row-level locks), or reject with a recorded reason.
+- **Role-based dashboards:** dedicated Student, Club Leader, and Administrator workflows with persistent moderation audit trails.
+
+### ⚡ Speed, Polish & Security
+- **Global Quick Search (`Ctrl+K`):** jump across lectures, rooms, clubs, and study groups from anywhere in the portal using bounded server-side search.
+- **Activity Notification Center:** unread club announcements and upcoming study group sessions with account-isolated read tracking.
+- **Frosted Glass Campus Design & PWA:** translucent glass UI over UKH campus photography, reduced-motion support, and installable PWA manifest with a strictly network-only service worker (never caching `/api/**` or private student data).
+- **Hardened Authentication:** Spring Security server-side HTTP-only sessions, CSRF protection, session rotation on login, login/recovery rate limiting, single-use password reset links, and strict student profile privacy.
+
+---
+
+## 🏗️ Architecture & Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React, TypeScript, Vite, Tailwind CSS, Framer Motion, Lucide Icons |
+| **Backend** | Java 21, Spring Boot 3.4.5, Spring Security, Spring Data JPA, JDBC |
+| **Database** | PostgreSQL 18 (Neon), Flyway versioned migrations (`V1`–`V8`), verified TLS |
+| **Testing** | Vitest + React Testing Library (100 tests), JUnit 5 + Spring Boot + PostgreSQL concurrency tests (49 tests), Live Chrome E2E (`BrowserIT`) |
+
+```text
+React + TypeScript (Vite / PWA)
+        │  Same-origin REST (/api/**) + HTTP-only Session + CSRF
+        ▼
+Spring Boot 3.4.5 (Controllers → Services → JPA / JDBC)
+        │  Verified TLS + Bounded HikariCP Pool
+        ▼
+PostgreSQL 18 (Flyway V1–V8)
 ```
 
-For independent review, create an empty `ukh_demo` database in your own Neon PostgreSQL 18 project. Use a database role from that project with permission to create tables in the database. Set these variables privately using the direct Neon endpoint and credentials from your project:
+---
 
-| Variable | Value |
-|---|---|
-| `UKH_DB_URL` | `jdbc:postgresql://<your-direct-neon-host>/ukh_demo?sslmode=verify-full` |
-| `UKH_DB_USER` | Your database role |
-| `UKH_DB_PASSWORD` | Your database role's password |
+## 🚀 Quick Start (Local Development)
 
-Keep credential files outside the checkout. In a fresh shell, load your private file without printing it:
+### Prerequisites
+- **Java 21** (Temurin) & **Maven 3.9+**
+- **Node.js 24+** & **npm**
+- **PostgreSQL 18** database (e.g., Neon) with private credentials stored outside the repo:
 
+| Environment Variable | Description |
+| --- | --- |
+| `UKH_DB_URL` | `jdbc:postgresql://<host>/ukh_demo?sslmode=verify-full` |
+| `UKH_DB_USER` | Database role username |
+| `UKH_DB_PASSWORD` | Database role password |
+
+### 1. Build the frontend
 ```bash
-read -r -p 'Path to your private database environment file: ' ukh_env_file
-set -a
-source "$ukh_env_file"
-set +a
-unset ukh_env_file
+cd frontend
+npm ci --no-audit --no-fund
+npm run build
 ```
 
-The development runner accepts a direct Neon JDBC URL for **ukh_demo** and separate `UKH_DB_USER` and `UKH_DB_PASSWORD` values. It enforces verified TLS with the Fedora CA bundle. On an already initialized database, run:
-
+### 2. Start the Spring Boot backend (Terminal 1 — port `8080`)
 ```bash
-python3 scripts/dev.py
+source ~/.config/saaj-demo/db.env
+mvn spring-boot:run
+```
+> *Tip:* You can also run `python3 scripts/dev.py` (or `--initialize-approved-demo` on a brand-new empty demo database after obtaining owner approval).
+
+### 3. Start the Vite dev server with hot reload (Terminal 2 — port `5173`)
+```bash
+cd frontend
+npm run dev
 ```
 
-Initialize your own empty **ukh_demo** using `python3 scripts/dev.py --initialize-approved-demo`. This starts the backend with Flyway and synthetic fixtures enabled. Stop it with Ctrl+C and restart normally. Obtain the database owner's explicit approval before running migrations on a shared database.
+Open **`http://localhost:5173`** (or **`http://localhost:8080`** for the compiled same-origin app).
 
-In a second terminal, start React with hot reload. Vite forwards `/api` requests to Spring on loopback port 8080.
+---
 
-```bash
-cd /path/to/Saaj-demo/frontend
-env -i PATH="$PATH" HOME="$HOME" npm run dev
-```
-
-Open `http://localhost:5173` for hot reload or `http://localhost:8080` for the compiled same-origin application. Recovery messages in the dev profile link to port 5173.
-
-## Verify locally
-
-Run these from the repository root after the frontend build. Browser verification requires a Chromium-family browser and compatible ChromeDriver. The harness detects the local Helium installation or accepts executable paths through `CHROME_BINARY` and `CHROMEDRIVER`.
-
-Create a separate empty `ukh_demo_test` database in your own Neon project and export `UKH_TEST_DB_URL`, `UKH_TEST_DB_USER` and `UKH_TEST_DB_PASSWORD` for it. Use a direct JDBC URL with the test database name. The test role needs permission to create and remove its own temporary schemas.
+## 🧪 Running Tests & Verification
 
 ```bash
+# Frontend: TypeScript check, 100 Vitest tests, and production build
+npm --prefix frontend run typecheck
+npm --prefix frontend test
+npm --prefix frontend run build
+
+# Backend: 49 JUnit & PostgreSQL integration/concurrency tests (isolated test schema)
 env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD mvn -B -ntp clean verify
+
+# Packaged Live Browser E2E (desktop + 375px mobile, requires Chromium + ChromeDriver)
 env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD BROWSER_PACKAGED=1 mvn -B -ntp -Dtest=BrowserIT test
-env -u UKH_DB_URL -u UKH_DB_USER -u UKH_DB_PASSWORD -u BROWSER_PACKAGED mvn -B -ntp -Dtest=BrowserIT test
 ```
 
-The integration suite uses `UKH_TEST_DB_URL`, `UKH_TEST_DB_USER` and `UKH_TEST_DB_PASSWORD`, verifies TLS and checks `ukh_demo_test` and PostgreSQL 18 before creating its own random schema. Restart tests reopen the same schema. Browser recovery uses a temporary local mail sink. CI runs the Java and frontend suites against a disposable PostgreSQL 18 service. The live browser check is a separate local command.
+> Integration tests connect exclusively to `UKH_TEST_DB_URL` (`ukh_demo_test`), validate PostgreSQL 18 + TLS, run Flyway migrations in an isolated temporary schema, and clean up automatically.
 
-### Identity and recovery
+---
 
-Spring stores the authenticated identity in a server-side HTTP session. The
-browser receives an HTTP-only, same-site cookie. Production configuration
-requires HTTPS for that cookie. The loopback-only `dev` profile allows HTTP
-during local development. State-changing API calls obtain a CSRF token from
-`GET /api/auth/csrf` and send it in the returned header. Login rotates the
-session ID and CSRF token. Password reset invalidates existing sessions.
+## 📚 Documentation & Migration Guides
 
-The development recovery sink writes private mail files to
-`.migration-work/mail/`. Open the reset link from the newest message for your
-synthetic account. Treat the local mail file as sensitive and delete it after
-use. Reset links expire after 20 minutes and can be used once. The development
-sink sends no external messages.
+- **[Master Integration Guide for `UG3-SDE/SAAJ`](docs/SAAJ_MAIN_MIGRATION_GUIDE.md)** — complete feature inventory, API contracts, `V5`–`V8` Flyway migration strategy, and 5-stage selective integration order.
+- **[Timetable & Study Group Planner Guide](docs/SCHEDULES_MIGRATION_GUIDE.md)** — timetable schema, cohort matching, pagination, and `.ics` export architecture.
+- **[My Day & Academic Calendar Guide](docs/ACADEMIC_CALENDAR_MIGRATION_GUIDE.md)** — shared Academic Event Engine, adapters, conflict detection, and frontend modularity.
 
-Profile validation and the peer projection adapt SAAJ PR #59 (`bb3d6da`,
-sinaahmad045). The US-02 model regression tests come from SAAJ PR #63
-(`43e90b5`, sinaahmad045). Credentials remain in the account storage layer.
+---
 
-### Schema and migrations
+## 👥 Team SAAJ
 
-Flyway manages the schema and Hibernate validates the mappings. Test migrations
-include synthetic campus fixtures. The demo groups are scheduled relative to
-the seed date in Asia/Baghdad. The default application configuration disables
-automatic migration. Applying migrations to `ukh_demo` requires separate
-approval. Keep applied versioned scripts intact and add schema changes under
-`src/main/resources/db/migration/`.
-
-| Tables | Relationship and code owner |
-|---|---|
-| `accounts`, `students`, `student_courses`, `student_interests` | A student shares an account ID and owns ordered course and interest lists. `UserRepository` stores both account types. Account credentials support session authentication. |
-| `clubs`, `club_memberships`, `club_leaders` | A student can join each club once. Leadership references an existing membership. `ClubRepository` manages this aggregate for both club services. |
-| `announcements` | Each announcement belongs to one club. `AnnouncementRepository` provides persistence and a member-scoped visible list. |
-| `study_groups`, `group_participants` | Each group has an organizer and an optional club. `GroupService` uses `GroupRepository` to lock a group before counting or changing seats through `ParticipantRepository`. The organizer occupies the first seat. |
-| `administrators`, `moderation_records` | Administrator assignments reference accounts. Each audit row identifies the acting account and one announcement or group. `ModerationRepository` stores the action in the same transaction as the moderation decision. |
-
-## Where to place code
-
-Application code starts in `src/main/java/edu/ukh/connect/`. Keep `UkhConnectApplication` at that root so Spring discovers components in its subpackages.
-
-| Location | Responsibility |
-|---|---|
-| `model/` | Domain classes and their validation, including User, Student, Club and Group |
-| `repository/` | Storage and lookup operations |
-| `service/` | Business operations and authorization checks |
-| `controller/` | HTTP routes and the model passed to views |
-| `config/` | Spring transaction configuration |
-| `frontend/src/` | React pages, campus animation and same-origin REST client |
-| `src/main/resources/static/` | Stylesheets and other public browser assets |
-| `src/test/java/edu/ukh/connect/` | Tests organized to mirror the production packages |
-
-## Platform features
-
-- Student registration and login
-- Student profiles and role-based access
-- Club directory and membership management
-- Club announcements
-- Study group creation and joining with capacity limits
-- Student, club leader, and administrator dashboards
-
-## Migration acceptance criteria
-
-| Phase | Implementation and acceptance |
-|---|---|
-| 3. Identity and profiles | Implement Spring Security sessions, cookie flags, CSRF, session rotation and expiry, login and password-recovery rate limits, single-use resets and private profile DTOs. Test role enforcement and two-account privacy. |
-| 4. REST workflows | Expose the team services through transactional APIs. Use bounded pagination with stable ordering and indexed database filtering. Check page boundaries, query counts, concurrent writes and authorization. |
-| 5. Frontend integration | Replace the Supabase adapters with REST calls. Compare landing and dashboard states against the visual baselines. Test keyboard access, focus, reduced motion, fallback rendering, mobile and desktop layouts and deep links. |
-| 6. Production readiness | Document deployment, environment configuration, recovery and monitoring. Run dependency vulnerability scans and a security audit. Measure latency and pool use with realistic data, concurrency and warm/cold starts. Record evidence against every P2 and P3 requirement, including the two-week availability pilot and explicitly deferred stories. |
-
-## Technologies
-
-- **Programming Language:** Java
-- **Backend Framework:** Spring Boot
-- **Frontend:** React and TypeScript under `frontend/`, served from the Spring Boot JAR
-- **Architecture:** Layered MVC
-- **Version Control:** Git & GitHub
-- **Development Methodology:** Scrum
-
-## Team Members
+Developed by **Team SAAJ** for the **CSE301 Software Engineering and Development** course at the University of Kurdistan Hewlêr (UKH).
 
 | Name | Role |
-|---|---|
-| Sina Ahmed | ScrumMaster |
-| Ahmed Jawdat | Product Owner |
-| Jenyar Saman | Technical Lead |
-| Aland Seerwan | Developer |
-| Arman Ashti | Developer |
+| --- | --- |
+| **Sina Ahmed** | ScrumMaster |
+| **Ahmed Jawdat** | Product Owner |
+| **Jenyar Saman** | Technical Lead |
+| **Aland Seerwan** | Developer |
+| **Arman Ashti** | Developer |
 
-Developed by **Team SAAJ** for the CSE301 Software Engineering and Development course.
-
-All team members contribute to the development of UKH Connect.
+*Attribution: Profile validation, peer projection, and US-02 model regression tests adapt Team SAAJ PR #59 (`bb3d6da`) and PR #63 (`43e90b5`); PostgreSQL persistence builds on Team SAAJ PR #62.*
