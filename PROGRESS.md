@@ -1,5 +1,14 @@
 # UKH Connect — Full-Stack Migration Progress Tracker
 
+## Latest feature addition — UKH Lecture Timetable (AY26–27 Semester I, V-08)
+
+Added the full UKH AY26–27 Semester I (V-08, 19-Nov-2026) lecture timetable across all 10 departments (`AES`, `CIE`, `CSE`, `ENG`, `FND`, `IND`, `LAW`, `NRE`, `PIR`, `SME`) on branch `feature/schedules`:
+
+- **Database (`V5__lecture_schedules.sql`):** Normalized 846 extracted PDF rows into **868 lecture sessions** (including 30 by-appointment/flexible modules) in `lecture_sessions` with check constraints and 3 targeted indexes. Verified against isolated temporary schema on Neon PostgreSQL 18.7 (`ukh_demo_test`).
+- **Backend REST API (`ScheduleReads.java`, `ScheduleController.java`, `SpaController.java`):** Authenticated `GET /api/schedules/meta` (department → level → major hierarchy, term label, academic days `Sat`–`Thu`, total count) and `GET /api/schedules` (`mine`, `department`, `level`, `major`, `day`, `search`, bounded pagination), plus `/schedules` SPA deep-link forwarding.
+- **Frontend UI (`Schedules.tsx`, `PlanStudyGroupModal.tsx`, `schedules.ts`, `Dashboard.tsx`, `App.tsx`, `CampusNav.tsx`):** Preserves the UKHConnect design system (`navy-900`, `brand-600/700`, `rounded-2xl` cards, `Asia/Baghdad` timezone), with first-visit department quick-picker, cascading Department → Level → Major/Section filters, shareable URL query parameters, `localStorage` saved section, `My Courses` mode, Weekly Grid / List toggle, schedule overlap detection, By Appointment section, `.ics` calendar export (15-week recurrence + 15m reminders), Dashboard **Today’s lectures** card, and a smart **Plan Study Group** modal that detects existing course groups and suggests conflict-free gaps between lectures.
+- **Verification:** `npm --prefix frontend run typecheck` PASS; `npm --prefix frontend test` **62/62 PASS** (10 files, including 8 tests in `tests/schedules.test.tsx`); `npm --prefix frontend run build` PASS; `ScheduleApiIntegrationTest` **2/2 PASS** against Neon PostgreSQL 18.7 (`ukh_demo_test`, Flyway V1–V5 applied cleanly).
+
 ## Current verified checkpoint — Phases 4 and 5 complete
 
 On feature/fullstack-migration the regular Maven verification passed 34/34, including restart and concurrent-seat tests. BrowserIT passed separately using Spring-served Vite assets, real HTTP sessions and PostgreSQL 18.7 on ukh_demo_test. The walkthrough exercised 1280px and 375px widths, campus overview keyboard access, session restoration, single-use password recovery through a local sink, private profile separation, club/group membership, organizer removals, leadership, announcement CRUD, club administration and direct moderation. Network assertions found zero Supabase requests and zero API responses with status 500 or higher. Five Flyway migrations including synthetic fixtures applied through V4 on the owned test schema. The executable JAR contains the entry point, JavaScript and campus assets.
