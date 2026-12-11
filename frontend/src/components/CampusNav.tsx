@@ -37,6 +37,7 @@ export default function CampusNav() {
   }
   const primary = [
     ['/dashboard', 'Dashboard'],
+    ['/schedules', 'Timetable'],
     ['/clubs', 'Clubs'],
     ['/study-groups', 'Study groups'],
   ]

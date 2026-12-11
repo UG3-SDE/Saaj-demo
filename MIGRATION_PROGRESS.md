@@ -1,5 +1,13 @@
 # UKH Connect migration handoff
 
+## Latest feature addition — UKH Lecture Timetable (AY26–27 Semester I, V-08)
+
+Added full-stack lecture timetable support for all 10 UKH departments from `AY26–27_Semester_I_Timetable-_V08.zip` on branch `feature/schedules`:
+
+- **Migration:** `src/main/resources/db/migration/V5__lecture_schedules.sql` creates `lecture_sessions` (868 normalized sessions: 838 scheduled across UKH academic week `Sat`–`Thu` + 30 `by_appointment = true`, 3 indexes, check constraints). Verified via Flyway on Neon PostgreSQL 18.7 (`ukh_demo_test`, isolated temporary schema).
+- **Backend:** `ScheduleReads.java`, `ScheduleController.java` (`GET /api/schedules/meta`, `GET /api/schedules`), `SpaController.java` (added `/schedules`), and `ScheduleApiIntegrationTest.java` (**2/2 passing** on `ukh_demo_test`).
+- **Frontend:** `frontend/src/lib/schedules.ts` (REST client, conflict detection, free-slot finder, RFC 5545 `.ics` export), `frontend/src/pages/Schedules.tsx`, `frontend/src/components/PlanStudyGroupModal.tsx`, wired into `App.tsx`, `CampusNav.tsx`, `Dashboard.tsx` (Today’s lectures card), and `CreateStudyGroup.tsx` (URL query-param prefill), plus `frontend/tests/schedules.test.tsx`. Verified: `tsc -b --noEmit` PASS, Vitest **62/62 PASS** (10 files), `vite build` PASS.
+
 ## Current verified checkpoint — Phases 4 and 5 complete
 
 On feature/fullstack-migration the regular Maven verification passed 34/34, including restart and concurrent-seat tests. BrowserIT passed separately using Spring-served Vite assets, real HTTP sessions and PostgreSQL 18.7 on ukh_demo_test. The walkthrough exercised 1280px and 375px widths, campus overview keyboard access, session restoration, single-use password recovery through a local sink, private profile separation, club/group membership, organizer removals, leadership, announcement CRUD, club administration and direct moderation. Network assertions found zero Supabase requests and zero API responses with status 500 or higher. Five Flyway migrations including synthetic fixtures applied through V4 on the owned test schema. The executable JAR contains the entry point, JavaScript and campus assets.

@@ -7,8 +7,35 @@ import { useAuth } from '../lib/auth'
 import type { Club, DashboardAnnouncement } from '../lib/clubs'
 import { useMyProfile } from '../lib/profile'
 import { fetchStudentDashboard, type StudyGroup } from '../lib/studyGroups'
-import { ArrowRight, CalendarDays, Landmark, Megaphone, Plus, ChevronRight } from 'lucide-react'
+import {
+  DAY_LABELS,
+  fetchSchedules,
+  getTodayAcademicDay,
+  loadSavedCohort,
+  type LectureSession,
+} from '../lib/schedules'
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronRight,
+  Clock,
+  Landmark,
+  MapPin,
+  Megaphone,
+  Plus,
+} from 'lucide-react'
 import { TIMEZONE, formatBaghdad } from '../lib/time'
+
+function currentBaghdadMinutes(ms: number): number {
+  const baghdad = new Date(ms + 3 * 60 * 60 * 1000)
+  return baghdad.getUTCHours() * 60 + baghdad.getUTCMinutes()
+}
+
+function toMinutes(hhmm: string | null): number | null {
+  if (!hhmm) return null
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -18,6 +45,9 @@ export default function Dashboard() {
   const [announcements, setAnnouncements] = useState<DashboardAnnouncement[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [todayLectures, setTodayLectures] = useState<LectureSession[]>([])
+  const [lecturesLoaded, setLecturesLoaded] = useState(false)
+  const savedCohort = loadSavedCohort()
 
   const loadDashboard = useCallback(async () => {
     if (!user) return
@@ -44,6 +74,48 @@ export default function Dashboard() {
     const timer = window.setInterval(() => setNow(Date.now()), 30000)
     return () => window.clearInterval(timer)
   }, [])
+
+  const todayAcademicDay = getTodayAcademicDay(new Date(now))
+
+  useEffect(() => {
+    if (!user || !todayAcademicDay) {
+      setTodayLectures([])
+      setLecturesLoaded(true)
+      return
+    }
+    const controller = new AbortController()
+    const cohort = loadSavedCohort()
+    fetchSchedules(
+      cohort
+        ? {
+            department: cohort.department,
+            level: cohort.level,
+            major: cohort.major,
+            day: todayAcademicDay,
+            size: 20,
+          }
+        : { mine: true, day: todayAcademicDay, size: 20 },
+      controller.signal,
+    )
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setTodayLectures(res.items.filter((s) => !s.byAppointment))
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTodayLectures([])
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLecturesLoaded(true)
+      })
+    return () => controller.abort()
+  }, [user, todayAcademicDay])
+
+  const nowBaghdadMin = currentBaghdadMinutes(now)
+  const nextLectureId = todayLectures.find((s) => {
+    const end = toMinutes(s.endTime)
+    return end !== null && end > nowBaghdadMin
+  })?.id
 
   const upcoming = groups
     .filter(
@@ -74,6 +146,13 @@ export default function Dashboard() {
             Create study group
           </Link>
           <Link
+            to="/schedules"
+            className="glass-pill inline-flex items-center gap-2 rounded-full px-5 py-3 hover:bg-black/50"
+          >
+            <CalendarDays size={16} />
+            Lecture timetable
+          </Link>
+          <Link
             to="/clubs"
             className="glass-pill inline-flex items-center gap-2 rounded-full px-5 py-3 hover:bg-black/50"
           >
@@ -95,6 +174,102 @@ export default function Dashboard() {
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[1.25fr_1fr]">
           <div className="grid min-w-0 gap-5">
+            <section className="board-panel">
+              <div className="board-title">
+                <Clock />
+                <h2>
+                  Today’s lectures
+                  {todayAcademicDay ? ` · ${DAY_LABELS[todayAcademicDay]}` : ''}
+                </h2>
+                <Link to="/schedules">
+                  Timetable <ArrowRight />
+                </Link>
+              </div>
+              {!todayAcademicDay ? (
+                <div className="board-empty">
+                  <h3>No lectures on Friday</h3>
+                  <p>Enjoy your weekend! Check your upcoming Saturday–Thursday timetable anytime.</p>
+                  <Link to="/schedules">
+                    Open timetable <ArrowRight size={16} />
+                  </Link>
+                </div>
+              ) : !lecturesLoaded ? (
+                <p className="mt-4 text-sm text-slate-500">Checking today’s lectures…</p>
+              ) : todayLectures.length === 0 ? (
+                <div className="board-empty">
+                  <h3>{savedCohort ? 'No lectures scheduled today' : 'Set your timetable section'}</h3>
+                  <p>
+                    {savedCohort
+                      ? `No classes found for ${savedCohort.department}${savedCohort.level ? ` · ${savedCohort.level}` : ''}${savedCohort.major ? ` · ${savedCohort.major}` : ''} on ${DAY_LABELS[todayAcademicDay]}.`
+                      : 'Save your department and section in Timetable to see today’s classes right here.'}
+                  </p>
+                  <Link to="/schedules">
+                    {savedCohort ? 'View full week' : 'Choose my section'} <ArrowRight size={16} />
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <p className="mt-3 text-xs text-slate-600">
+                    {savedCohort
+                      ? `${savedCohort.department}${savedCohort.level ? ` · ${savedCohort.level}` : ''}${savedCohort.major ? ` · ${savedCohort.major}` : ''} · `
+                      : 'Matched from your profile courses · '}
+                    All times in Erbil (Asia/Baghdad)
+                  </p>
+                  <div>
+                    {todayLectures.map((s) => {
+                      const start = toMinutes(s.startTime)
+                      const end = toMinutes(s.endTime)
+                      const inProgress =
+                        start !== null && end !== null && nowBaghdadMin >= start && nowBaghdadMin < end
+                      const isNext = !inProgress && s.id === nextLectureId
+                      return (
+                        <div key={s.id} className="board-row">
+                          <div
+                            className={`flex w-20 shrink-0 flex-col items-center rounded-2xl py-2 text-xs font-semibold ${
+                              inProgress || isNext
+                                ? 'bg-brand-600 text-white'
+                                : 'bg-navy-900 text-white'
+                            }`}
+                          >
+                            <span>{s.startTime ?? 'TBA'}</span>
+                            <span className="text-[10px] font-normal opacity-80">
+                              {s.endTime ?? ''}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {s.moduleCode && (
+                                <span className="rounded-md bg-brand-600/10 px-1.5 py-0.5 text-[11px] font-bold text-brand-700">
+                                  {s.moduleCode}
+                                </span>
+                              )}
+                              {inProgress && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                                  In progress
+                                </span>
+                              )}
+                              {isNext && (
+                                <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold uppercase text-brand-800">
+                                  Next up
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 font-semibold text-navy-950">{s.moduleName}</p>
+                            <p className="mt-0.5 text-xs text-slate-600">{s.moduleLeader || 'TBA'}</p>
+                          </div>
+                          {s.room && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-navy-900">
+                              <MapPin size={12} className="text-brand-600" />
+                              {s.room}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </section>
             <section className="board-panel">
               <div className="board-title">
                 <CalendarDays />

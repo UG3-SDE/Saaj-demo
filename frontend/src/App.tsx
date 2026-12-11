@@ -22,6 +22,7 @@ const StudyGroups = lazy(() => import('./pages/StudyGroups'))
 const StudyGroupDetail = lazy(() => import('./pages/StudyGroupDetail'))
 const CreateStudyGroup = lazy(() => import('./pages/CreateStudyGroup'))
 const MyStudyGroups = lazy(() => import('./pages/MyStudyGroups'))
+const Schedules = lazy(() => import('./pages/Schedules'))
 
 function NotFound() {
   return (
@@ -140,6 +141,14 @@ export default function App() {
           element={
             <Suspense fallback={<Loading label="Loading…" />}>
               <ProtectedRoute><MyStudyGroups /></ProtectedRoute>
+            </Suspense>
+          }
+        />
+        <Route
+          path="/schedules"
+          element={
+            <Suspense fallback={<Loading label="Loading…" />}>
+              <ProtectedRoute><Schedules /></ProtectedRoute>
             </Suspense>
           }
         />

@@ -10,7 +10,7 @@ public class SpaController {
     @GetMapping({"/", "/about", "/login", "/register", "/forgot-password", "/update-password",
             "/dashboard", "/account", "/account/edit", "/profiles/{id}", "/clubs", "/clubs/{id}",
             "/my-clubs", "/study-groups", "/study-groups/{id}", "/my-study-groups",
-            "/leader", "/admin", "/access-denied"})
+            "/schedules", "/leader", "/admin", "/access-denied"})
     public String application() {
         return "forward:/index.html";
     }

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Field, Notice, btnCls, inputCls } from '../components/ui'
 import { listClubs, type Club, errorMessage } from '../lib/clubs'
 import { studyGroupSchema } from '../lib/schemas'
@@ -8,6 +8,9 @@ import { baghdadInputToIso } from '../lib/time'
 
 export default function CreateStudyGroup() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const initialTitle = (searchParams.get('title') ?? '').slice(0, 120)
+  const initialTopic = (searchParams.get('topic') ?? '').slice(0, 80)
   const [joinedClubs, setJoinedClubs] = useState<Club[]>([])
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState('')
@@ -83,6 +86,7 @@ export default function CreateStudyGroup() {
           <input
             id="title"
             name="title"
+            defaultValue={initialTitle}
             placeholder="e.g. Calculus I Midterm Prep"
             maxLength={120}
             className={inputCls}
@@ -94,6 +98,7 @@ export default function CreateStudyGroup() {
           <input
             id="topic"
             name="topic"
+            defaultValue={initialTopic}
             placeholder="e.g. Calculus I or Intro to Programming"
             maxLength={80}
             className={inputCls}
