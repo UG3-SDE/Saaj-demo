@@ -11,8 +11,6 @@ const ICS_BYDAY: Record<AcademicDay, string> = {
   Thu: 'TH',
 }
 
-const DEFAULT_FALLBACK_WEEKS = 15
-
 function escapeIcsText(value: string): string {
   return value
     .replace(/\\/g, '\\\\')
@@ -61,13 +59,16 @@ export interface IcsExportResult {
   eventCount: number
   semesterExpired: boolean
   datesConfigured: boolean
+  /** True when official semester dates are unconfigured and only 1 provisional week was exported. */
+  provisionalSingleWeek: boolean
 }
 
 /**
  * Generates an RFC 5545-compliant `.ics` calendar for scheduled lectures in Asia/Baghdad.
- * - Uses `UNTIL=` anchored to `term.endsOn` when official semester boundaries are configured.
- * - Respects `term.startsOn` for future semesters and reports `semesterExpired: true` if `endsOn` passed.
- * - Emits `EXDATE` for verified non-teaching holidays and excludes by-appointment modules.
+ * - When `term.startsOn` and `term.endsOn` are configured, emits recurring `RRULE` with `UNTIL=`
+ *   bounded to `term.endsOn` and `EXDATE` for verified holidays.
+ * - When official semester dates are NOT configured, avoids fabricating a 15-week authoritative
+ *   recurrence and exports a single upcoming provisional week (non-recurring) with a clear notice.
  */
 export function buildTimetableIcsDetailed(
   sessions: readonly LectureSession[],
@@ -78,6 +79,7 @@ export function buildTimetableIcsDetailed(
     typeof termOrLabel === 'string' ? null : termOrLabel
   const termLabel = typeof termOrLabel === 'string' ? termOrLabel : termOrLabel.label
   const termCode = term?.code ?? termLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const datesConfigured = Boolean(term?.datesConfigured && term.startsOn && term.endsOn)
 
   const baghdadNow = new Date(now.getTime() + 3 * 60 * 60 * 1000)
   const todayIso = `${baghdadNow.getUTCFullYear()}-${String(baghdadNow.getUTCMonth() + 1).padStart(2, '0')}-${String(baghdadNow.getUTCDate()).padStart(2, '0')}`
@@ -106,7 +108,7 @@ export function buildTimetableIcsDetailed(
   let eventCount = 0
 
   if (!semesterExpired) {
-    const untilUtc = term?.endsOn ? `${term.endsOn.replace(/-/g, '')}T205959Z` : null
+    const untilUtc = datesConfigured && term?.endsOn ? `${term.endsOn.replace(/-/g, '')}T205959Z` : null
     for (const s of sessions) {
       if (s.byAppointment || !s.day || !s.startTime || !s.endTime) continue
       const startMin = parseMinutes(s.startTime)
@@ -122,11 +124,23 @@ export function buildTimetableIcsDetailed(
         `Section: ${s.departmentCode} ${s.level}${s.major ? ` (${s.major})` : ''}`,
         s.credits ? `Credits: ${s.credits}` : '',
         `Term: ${termLabel}`,
+        ...(!datesConfigured
+          ? ['Note: Provisional single-week export (official semester end date not yet configured).']
+          : []),
       ].filter(Boolean)
 
-      const rrule = untilUtc
-        ? `RRULE:FREQ=WEEKLY;BYDAY=${ICS_BYDAY[s.day]};UNTIL=${untilUtc}`
-        : `RRULE:FREQ=WEEKLY;BYDAY=${ICS_BYDAY[s.day]};COUNT=${DEFAULT_FALLBACK_WEEKS}`
+      const recurrenceLines = untilUtc
+        ? [
+            `RRULE:FREQ=WEEKLY;BYDAY=${ICS_BYDAY[s.day]};UNTIL=${untilUtc}`,
+            ...(term?.holidays?.length
+              ? [
+                  `EXDATE;TZID=Asia/Baghdad:${term.holidays
+                    .map((d) => toIcsDateTime(d, s.startTime!))
+                    .join(',')}`,
+                ]
+              : []),
+          ]
+        : []
 
       rawLines.push(
         'BEGIN:VEVENT',
@@ -134,14 +148,7 @@ export function buildTimetableIcsDetailed(
         `DTSTAMP:${dtstamp}`,
         `DTSTART;TZID=Asia/Baghdad:${toIcsDateTime(occ.isoDate, s.startTime)}`,
         `DTEND;TZID=Asia/Baghdad:${toIcsDateTime(occ.isoDate, s.endTime)}`,
-        rrule,
-        ...(term?.holidays?.length
-          ? [
-              `EXDATE;TZID=Asia/Baghdad:${term.holidays
-                .map((d) => toIcsDateTime(d, s.startTime!))
-                .join(',')}`,
-            ]
-          : []),
+        ...recurrenceLines,
         `SUMMARY:${escapeIcsText(summary)}`,
         ...(s.room ? [`LOCATION:${escapeIcsText(`Room ${s.room}, UKH Campus`)}`] : []),
         `DESCRIPTION:${escapeIcsText(descParts.join('\n'))}`,
@@ -161,7 +168,8 @@ export function buildTimetableIcsDetailed(
     ics: folded,
     eventCount,
     semesterExpired,
-    datesConfigured: Boolean(term?.datesConfigured),
+    datesConfigured,
+    provisionalSingleWeek: !datesConfigured && eventCount > 0,
   }
 }
 

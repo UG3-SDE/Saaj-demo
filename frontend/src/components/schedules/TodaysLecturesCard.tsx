@@ -1,20 +1,20 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Clock, MapPin } from 'lucide-react'
 import { Notice } from '../ui'
 import { extractErrorMessage } from '../../lib/api'
 import {
-  ACADEMIC_DAYS,
   DAY_LABELS,
   fetchAllSchedules,
+  fetchScheduleMeta,
   fetchTimetablePreferences,
-  getTodayAcademicDay,
   loadSavedCohort,
   parseMinutes,
+  resolveTeachingDayState,
   saveCohort,
-  type AcademicDay,
   type LectureSession,
   type SavedCohort,
+  type TermConfig,
 } from '../../lib/schedules'
 
 interface TodaysLecturesCardProps {
@@ -27,39 +27,66 @@ function currentBaghdadMinutes(ms: number): number {
   return baghdad.getUTCHours() * 60 + baghdad.getUTCMinutes()
 }
 
-function getNextAcademicDay(today: AcademicDay | null): AcademicDay {
-  if (!today) return 'Sat'
-  const idx = ACADEMIC_DAYS.indexOf(today)
-  return ACADEMIC_DAYS[(idx + 1) % ACADEMIC_DAYS.length]
-}
-
 /**
- * Self-contained dashboard panel showing the authenticated student's actual lectures
- * from their personal timetable preferences (isolated per account and independent of
- * temporary browsing filters). Surfaces real network errors with a Retry action.
+ * Self-contained dashboard panel showing the authenticated student's actual personalized lectures
+ * (enrolled courses + saved cohort scoping + electives + explicitly pinned sessions), respecting
+ * configured semester boundaries and verified holidays. Isolated per account and resilient to
+ * stale async responses and API failures.
  */
 export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCardProps) {
-  const todayAcademicDay = getTodayAcademicDay(new Date(nowMs))
-  const nextTeachingDay = getNextAcademicDay(todayAcademicDay)
+  const requestGenRef = useRef(0)
 
+  const [term, setTerm] = useState<TermConfig | null>(null)
   const [personalCohort, setPersonalCohort] = useState<SavedCohort | null>(() =>
     loadSavedCohort(userId),
   )
+  const [sourceMode, setSourceMode] = useState<'personalized' | 'cohort-fallback' | 'none'>('none')
   const [outdatedPref, setOutdatedPref] = useState(false)
-  const [todayLectures, setTodayLectures] = useState<LectureSession[]>([])
-  const [nextDayLectures, setNextDayLectures] = useState<LectureSession[]>([])
+  const [truncated, setTruncated] = useState(false)
+  const [weeklySessions, setWeeklySessions] = useState<LectureSession[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  // Immediately clear prior account's lectures on account switch so stale data never flashes
+  useEffect(() => {
+    requestGenRef.current += 1
+    setPersonalCohort(loadSavedCohort(userId))
+    setWeeklySessions([])
+    setSourceMode('none')
+    setOutdatedPref(false)
+    setTruncated(false)
+    setError('')
+    setLoading(Boolean(userId))
+  }, [userId])
+
   const loadPersonalLectures = useCallback(
     async (signal?: AbortSignal) => {
-      if (!userId) return
+      if (!userId) {
+        setLoading(false)
+        return
+      }
+      requestGenRef.current += 1
+      const gen = requestGenRef.current
       setLoading(true)
       setError('')
+      setTruncated(false)
+
       try {
+        // Load term metadata for semester boundary & holiday awareness (non-fatal if absent)
+        try {
+          const meta = await fetchScheduleMeta(signal)
+          if (!signal?.aborted && gen === requestGenRef.current) {
+            setTerm(meta.term ?? null)
+          }
+        } catch (metaErr) {
+          if (metaErr instanceof DOMException && metaErr.name === 'AbortError') return
+        }
+
+        // Load backend preferences (authoritative per account)
         let cohort: SavedCohort | null = loadSavedCohort(userId)
         try {
           const prefs = await fetchTimetablePreferences(signal)
+          if (signal?.aborted || gen !== requestGenRef.current) return
           if (prefs.department) {
             cohort = { department: prefs.department, level: prefs.level, major: prefs.major }
             saveCohort(cohort, userId)
@@ -70,32 +97,54 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
           }
         } catch (prefErr) {
           if (prefErr instanceof DOMException && prefErr.name === 'AbortError') return
-          // Fall back to account-scoped cache if preferences endpoint is temporarily unreachable
         }
+        if (signal?.aborted || gen !== requestGenRef.current) return
         setPersonalCohort(cohort)
 
-        const baseFilter = cohort
-          ? { department: cohort.department, level: cohort.level, major: cohort.major }
-          : { mine: true }
+        // 1. Always apply personalized My Courses logic first (enrolled courses + cohort + electives + pins)
+        const mineRes = await fetchAllSchedules({ mine: true }, signal)
+        if (signal?.aborted || gen !== requestGenRef.current) return
 
-        if (todayAcademicDay) {
-          const todayRes = await fetchAllSchedules({ ...baseFilter, day: todayAcademicDay }, signal)
-          setTodayLectures(todayRes.items.filter((s) => !s.byAppointment))
-        } else {
-          setTodayLectures([])
+        const mineScheduled = mineRes.items.filter((s) => !s.byAppointment)
+        if (mineScheduled.length > 0) {
+          setWeeklySessions(mineScheduled)
+          setSourceMode('personalized')
+          setTruncated(mineRes.truncated)
+          return
         }
 
-        // Also load a lightweight preview of the next teaching day for Friday or end-of-day view
-        const nextRes = await fetchAllSchedules({ ...baseFilter, day: nextTeachingDay }, signal)
-        setNextDayLectures(nextRes.items.filter((s) => !s.byAppointment).slice(0, 3))
+        // 2. Fallback to saved cohort only when the student has no enrolled courses or pins yet
+        if (cohort) {
+          const cohortRes = await fetchAllSchedules(
+            {
+              department: cohort.department,
+              level: cohort.level,
+              major: cohort.major,
+            },
+            signal,
+          )
+          if (signal?.aborted || gen !== requestGenRef.current) return
+          setWeeklySessions(cohortRes.items.filter((s) => !s.byAppointment))
+          setSourceMode('cohort-fallback')
+          setTruncated(cohortRes.truncated)
+          return
+        }
+
+        setWeeklySessions([])
+        setSourceMode('none')
+        setTruncated(mineRes.truncated)
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
-        setError(extractErrorMessage(err, 'Could not load today’s lectures.'))
+        if (!signal?.aborted && gen === requestGenRef.current) {
+          setError(extractErrorMessage(err, 'Could not load today’s lectures.'))
+        }
       } finally {
-        if (!signal?.aborted) setLoading(false)
+        if (!signal?.aborted && gen === requestGenRef.current) {
+          setLoading(false)
+        }
       }
     },
-    [userId, todayAcademicDay, nextTeachingDay],
+    [userId],
   )
 
   useEffect(() => {
@@ -104,6 +153,18 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
     return () => controller.abort()
   }, [loadPersonalLectures])
 
+  const dayState = useMemo(() => resolveTeachingDayState(nowMs, term), [nowMs, term])
+
+  const todayLectures = useMemo(() => {
+    if (dayState.status !== 'teaching' || !dayState.todayAcademicDay) return []
+    return weeklySessions.filter((s) => s.day === dayState.todayAcademicDay)
+  }, [weeklySessions, dayState])
+
+  const nextDayLectures = useMemo(() => {
+    if (!dayState.nextTeachingDay) return []
+    return weeklySessions.filter((s) => s.day === dayState.nextTeachingDay).slice(0, 3)
+  }, [weeklySessions, dayState])
+
   const nowBaghdadMin = currentBaghdadMinutes(nowMs)
   const inProgressId = todayLectures.find((s) => {
     const start = parseMinutes(s.startTime)
@@ -111,14 +172,12 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
     return start !== null && end !== null && nowBaghdadMin >= start && nowBaghdadMin < end
   })?.id
 
-  // Next upcoming lecture strictly starts in the future (distinct from any in-progress lecture)
   const nextUpcomingId = todayLectures.find((s) => {
     const start = parseMinutes(s.startTime)
     return s.id !== inProgressId && start !== null && start > nowBaghdadMin
   })?.id
 
-  const allFinishedToday =
-    todayLectures.length > 0 && !inProgressId && !nextUpcomingId
+  const allFinishedToday = todayLectures.length > 0 && !inProgressId && !nextUpcomingId
 
   const cohortLabel = personalCohort
     ? `${personalCohort.department}${personalCohort.level ? ` · ${personalCohort.level}` : ''}${personalCohort.major ? ` · ${personalCohort.major}` : ''}`
@@ -130,7 +189,7 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
         <Clock />
         <h2>
           Today’s lectures
-          {todayAcademicDay ? ` · ${DAY_LABELS[todayAcademicDay]}` : ''}
+          {dayState.todayAcademicDay ? ` · ${DAY_LABELS[dayState.todayAcademicDay]}` : ''}
         </h2>
         <Link to="/schedules">
           Timetable <ArrowRight />
@@ -142,6 +201,15 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
           <Notice kind="error">
             Your saved timetable section is outdated for this semester. Please re-select your
             section in Timetable.
+          </Notice>
+        </div>
+      )}
+
+      {truncated && (
+        <div className="mt-3">
+          <Notice kind="error">
+            Your timetable query exceeded the page limit and may be incomplete. Narrow your saved
+            section in Timetable for full accuracy.
           </Notice>
         </div>
       )}
@@ -159,13 +227,51 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
             Try again
           </button>
         </div>
-      ) : !todayAcademicDay ? (
+      ) : dayState.status === 'after-term' ? (
+        <div className="board-empty">
+          <h3>Semester has ended</h3>
+          <p>
+            No further lectures are scheduled for this academic term. Browse the archived timetable
+            anytime.
+          </p>
+          <Link to="/schedules">
+            Open timetable <ArrowRight size={16} />
+          </Link>
+        </div>
+      ) : dayState.status === 'before-term' ? (
+        <div className="board-empty">
+          <h3>Semester has not started yet</h3>
+          <p>
+            {dayState.nextTeachingLabel
+              ? `Teaching resumes on ${dayState.nextTeachingLabel}.`
+              : 'Check your upcoming timetable ahead of the semester start.'}
+          </p>
+          <Link to="/schedules">
+            View timetable <ArrowRight size={16} />
+          </Link>
+        </div>
+      ) : dayState.status === 'holiday' ? (
+        <div className="board-empty">
+          <h3>University holiday</h3>
+          <p>
+            No regular lectures today.
+            {dayState.nextTeachingLabel && nextDayLectures.length > 0
+              ? ` Next teaching day: ${dayState.nextTeachingLabel} (${nextDayLectures[0].startTime} ${nextDayLectures[0].moduleCode || nextDayLectures[0].moduleName}).`
+              : dayState.nextTeachingLabel
+                ? ` Teaching resumes on ${dayState.nextTeachingLabel}.`
+                : ''}
+          </p>
+          <Link to="/schedules">
+            Open timetable <ArrowRight size={16} />
+          </Link>
+        </div>
+      ) : dayState.status === 'friday' ? (
         <div className="board-empty">
           <h3>No lectures on Friday</h3>
           <p>
             Enjoy your weekend!
-            {nextDayLectures.length > 0
-              ? ` You have ${nextDayLectures.length} ${nextDayLectures.length === 1 ? 'class' : 'classes'} coming up on ${DAY_LABELS[nextTeachingDay]}.`
+            {dayState.nextTeachingLabel && nextDayLectures.length > 0
+              ? ` Next up on ${dayState.nextTeachingLabel}: ${nextDayLectures.length} ${nextDayLectures.length === 1 ? 'class' : 'classes'}.`
               : ' Check your Saturday–Thursday timetable anytime.'}
           </p>
           <Link to="/schedules">
@@ -174,20 +280,24 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
         </div>
       ) : todayLectures.length === 0 ? (
         <div className="board-empty">
-          <h3>{cohortLabel ? 'No lectures scheduled today' : 'Set your personal timetable'}</h3>
+          <h3>{sourceMode !== 'none' ? 'No lectures scheduled today' : 'Set your personal timetable'}</h3>
           <p>
-            {cohortLabel
-              ? `No classes found for ${cohortLabel} on ${DAY_LABELS[todayAcademicDay]}.`
-              : 'Save your department and section in Timetable to see today’s classes right here.'}
+            {sourceMode !== 'none'
+              ? `You have no classes on ${DAY_LABELS[dayState.todayAcademicDay!]}.`
+              : 'Save your department and section in Timetable or add your enrolled courses in Profile to see today’s classes here.'}
           </p>
           <Link to="/schedules">
-            {cohortLabel ? 'View full week' : 'Choose my section'} <ArrowRight size={16} />
+            {sourceMode !== 'none' ? 'View full week' : 'Choose my section'} <ArrowRight size={16} />
           </Link>
         </div>
       ) : (
         <>
           <p className="mt-3 text-xs text-slate-600">
-            {cohortLabel ? `${cohortLabel} · ` : 'Matched from your profile courses · '}
+            {sourceMode === 'personalized'
+              ? 'Personalized My Courses & pinned sections · '
+              : cohortLabel
+                ? `${cohortLabel} (saved section) · `
+                : ''}
             All times in Erbil (Asia/Baghdad)
           </p>
           <div>
@@ -197,10 +307,7 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
               const isNext = s.id === nextUpcomingId
               const completed = !inProgress && end !== null && end <= nowBaghdadMin
               return (
-                <div
-                  key={s.id}
-                  className={`board-row ${completed ? 'opacity-60' : ''}`}
-                >
+                <div key={s.id} className={`board-row ${completed ? 'opacity-60' : ''}`}>
                   <div
                     className={`flex w-20 shrink-0 flex-col items-center rounded-2xl py-2 text-xs font-semibold ${
                       inProgress
@@ -249,10 +356,11 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
               )
             })}
           </div>
-          {allFinishedToday && nextDayLectures.length > 0 && (
+          {allFinishedToday && dayState.nextTeachingLabel && nextDayLectures.length > 0 && (
             <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
-              All done for today. Next on <strong>{DAY_LABELS[nextTeachingDay]}</strong>:{' '}
-              {nextDayLectures[0].startTime} {nextDayLectures[0].moduleCode || nextDayLectures[0].moduleName}
+              All done for today. Next on <strong>{dayState.nextTeachingLabel}</strong>:{' '}
+              {nextDayLectures[0].startTime}{' '}
+              {nextDayLectures[0].moduleCode || nextDayLectures[0].moduleName}
               {nextDayLectures[0].room ? ` (${nextDayLectures[0].room})` : ''}.
             </p>
           )}

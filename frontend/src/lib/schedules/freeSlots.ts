@@ -43,6 +43,93 @@ export function getTodayAcademicDay(now: Date = new Date()): AcademicDay | null 
     : null
 }
 
+export interface TeachingDayState {
+  todayIso: string
+  status: 'teaching' | 'friday' | 'holiday' | 'before-term' | 'after-term'
+  todayAcademicDay: AcademicDay | null
+  nextTeachingDay: AcademicDay | null
+  nextTeachingIso: string | null
+  nextTeachingLabel: string | null
+}
+
+function isoDateInBaghdad(ms: number): { iso: string; jsDay: number; utcDate: Date } {
+  const b = new Date(ms + 3 * 60 * 60 * 1000)
+  const y = b.getUTCFullYear()
+  const m = b.getUTCMonth()
+  const d = b.getUTCDate()
+  return {
+    iso: `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
+    jsDay: b.getUTCDay(),
+    utcDate: new Date(Date.UTC(y, m, d)),
+  }
+}
+
+const JS_DAY_TO_ACADEMIC: Partial<Record<number, AcademicDay>> = {
+  6: 'Sat',
+  0: 'Sun',
+  1: 'Mon',
+  2: 'Tue',
+  3: 'Wed',
+  4: 'Thu',
+}
+
+/**
+ * Resolves today's teaching status and the next valid teaching day in Asia/Baghdad,
+ * strictly respecting configured semester start/end dates and verified holiday dates.
+ */
+export function resolveTeachingDayState(
+  nowMs: number,
+  term?: TermConfig | null,
+): TeachingDayState {
+  const { iso: todayIso, jsDay, utcDate } = isoDateInBaghdad(nowMs)
+  const holidaySet = new Set(term?.holidays ?? [])
+  const todayAcademicDay = JS_DAY_TO_ACADEMIC[jsDay] ?? null
+
+  let status: TeachingDayState['status'] = 'teaching'
+  if (term?.endsOn && todayIso > term.endsOn) {
+    status = 'after-term'
+  } else if (term?.startsOn && todayIso < term.startsOn) {
+    status = 'before-term'
+  } else if (!todayAcademicDay) {
+    status = 'friday'
+  } else if (holidaySet.has(todayIso)) {
+    status = 'holiday'
+  }
+
+  let nextTeachingDay: AcademicDay | null = null
+  let nextTeachingIso: string | null = null
+  let nextTeachingLabel: string | null = null
+
+  if (status !== 'after-term') {
+    for (let offset = 1; offset <= 120; offset++) {
+      const candidate = new Date(utcDate.getTime() + offset * 86_400_000)
+      const candIso = `${candidate.getUTCFullYear()}-${String(candidate.getUTCMonth() + 1).padStart(2, '0')}-${String(candidate.getUTCDate()).padStart(2, '0')}`
+      if (term?.endsOn && candIso > term.endsOn) break
+      if (term?.startsOn && candIso < term.startsOn) continue
+      const acDay = JS_DAY_TO_ACADEMIC[candidate.getUTCDay()] ?? null
+      if (!acDay || holidaySet.has(candIso)) continue
+      nextTeachingDay = acDay
+      nextTeachingIso = candIso
+      nextTeachingLabel = new Intl.DateTimeFormat('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      }).format(candidate)
+      break
+    }
+  }
+
+  return {
+    todayIso,
+    status,
+    todayAcademicDay: status === 'teaching' ? todayAcademicDay : null,
+    nextTeachingDay,
+    nextTeachingIso,
+    nextTeachingLabel,
+  }
+}
+
 /**
  * Returns the next upcoming Asia/Baghdad calendar date (`YYYY-MM-DD`) and friendly label
  * for the given academic day & start time, strictly in the future relative to `now` and

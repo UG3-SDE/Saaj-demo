@@ -7,7 +7,7 @@ import type {
 } from './types'
 
 const DEFAULT_MULTI_PAGE_SIZE = 200
-const MAX_MULTI_PAGE_COUNT = 10
+const MAX_MULTI_PAGE_COUNT = 20
 
 export function fetchScheduleMeta(signal?: AbortSignal): Promise<ScheduleMeta> {
   return apiRequest<ScheduleMeta>('/api/schedules/meta', { signal })

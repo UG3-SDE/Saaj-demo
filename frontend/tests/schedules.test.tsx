@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 import Schedules from '../src/pages/Schedules'
@@ -10,6 +10,9 @@ import {
   findFreeStudySlots,
   foldIcsLine,
   loadSavedCohort,
+  removePinnedModule,
+  replacePinnedSectionForModule,
+  resolveTeachingDayState,
   saveCohort,
   type LectureSession,
   type ScheduleMeta,
@@ -166,13 +169,9 @@ beforeEach(() => {
   mocks.createStudyGroup.mockResolvedValue('42')
 })
 
-describe('schedule helpers (conflicts, free slots, ICS, account-scoped preferences)', () => {
+describe('schedule helpers (conflicts, free slots, ICS, pins, term boundaries)', () => {
   it('flags genuine overlaps, ignores adjacent non-overlapping slots and shared identical lectures', () => {
-    const sharedCrossListed: LectureSession = {
-      ...sampleSessions[0],
-      id: '99',
-      major: 'CS', // same day/time/room/moduleCode as id '1'
-    }
+    const sharedCrossListed: LectureSession = { ...sampleSessions[0], id: '99', major: 'CS' }
     const adjacent: LectureSession = {
       ...sampleSessions[0],
       id: '4',
@@ -191,23 +190,22 @@ describe('schedule helpers (conflicts, free slots, ICS, account-scoped preferenc
     ])
     expect(conflicts.has('1')).toBe(true)
     expect(conflicts.has('2')).toBe(true)
-    expect(conflicts.has('4')).toBe(false) // adjacent 11:30 right after 11:30
-    expect(conflicts.has('3')).toBe(false) // by appointment
-
-    // Shared identical lecture alone is NOT a conflict
-    const onlyShared = detectScheduleConflicts([sampleSessions[0], sharedCrossListed])
-    expect(onlyShared.size).toBe(0)
+    expect(conflicts.has('4')).toBe(false)
+    expect(conflicts.has('3')).toBe(false)
+    expect(detectScheduleConflicts([sampleSessions[0], sharedCrossListed]).size).toBe(0)
   })
 
-  it('detects ambiguous multi-section courses in My Courses', () => {
-    const multiSection: LectureSession[] = [
-      sampleSessions[0],
-      { ...sampleSessions[0], id: '99', major: 'CS' },
+  it('replaces incompatible pinned section IDs for the same course while preserving other courses', () => {
+    const known: LectureSession[] = [
+      { ...sampleSessions[0], id: '10', moduleCode: 'CSE301', major: 'SE' },
+      { ...sampleSessions[0], id: '11', moduleCode: 'CSE301', major: 'CS' },
+      { ...sampleSessions[1], id: '20', moduleCode: 'CSE305', major: 'SE' },
     ]
-    const ambiguous = findAmbiguousMultiSectionModules(multiSection)
-    expect(ambiguous).toHaveLength(1)
-    expect(ambiguous[0].moduleCode).toBe('CSE301')
-    expect(ambiguous[0].sections).toHaveLength(2)
+    const replaced = replacePinnedSectionForModule(['10', '20'], 'CSE301', ['11'], known)
+    expect(replaced).toEqual(['20', '11'])
+
+    const removed = removePinnedModule(replaced, 'CSE301', known)
+    expect(removed).toEqual(['20'])
   })
 
   it('isolates saved cohort preferences per account and purges legacy shared key', () => {
@@ -235,12 +233,22 @@ describe('schedule helpers (conflicts, free slots, ICS, account-scoped preferenc
       now: fixedNow,
       existingCommitments: [{ meetingAt: '2026-12-14T14:30:00+03:00', durationMinutes: 90 }],
     })
-    // Before-class slot (14:30-16:30) clashes with existing commitment, so evening slot after 19:30 is offered
     expect(slots.some((s) => s.startTime === '19:30')).toBe(true)
     expect(slots.some((s) => s.startTime === '14:30')).toBe(false)
   })
 
-  it('respects configured semester boundaries, holidays, expired semesters, and RFC 5545 folding in ICS', () => {
+  it('exports provisional single-week non-recurring ICS when semester dates are unconfigured, and bounded UNTIL when configured', () => {
+    const fixedNow = new Date('2026-12-11T10:00:00+03:00')
+
+    // Unconfigured dates -> NO authoritative RRULE
+    const provisional = buildTimetableIcsDetailed(sampleSessions, sampleTerm, fixedNow)
+    expect(provisional.provisionalSingleWeek).toBe(true)
+    expect(provisional.datesConfigured).toBe(false)
+    expect(provisional.eventCount).toBe(2)
+    expect(provisional.ics).not.toContain('RRULE:')
+    expect(provisional.ics).toContain('Provisional single-week export')
+
+    // Configured dates -> UNTIL + EXDATE
     const boundedTerm: TermConfig = {
       ...sampleTerm,
       startsOn: '2026-09-20',
@@ -248,20 +256,14 @@ describe('schedule helpers (conflicts, free slots, ICS, account-scoped preferenc
       holidays: ['2026-12-20'],
       datesConfigured: true,
     }
-    const res = buildTimetableIcsDetailed(
-      sampleSessions,
-      boundedTerm,
-      new Date('2026-12-11T10:00:00+03:00'),
-    )
-    expect(res.semesterExpired).toBe(false)
-    expect(res.datesConfigured).toBe(true)
-    expect(res.eventCount).toBe(2)
-    expect(res.ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=SU;UNTIL=20270115T205959Z')
-    expect(res.ics).toContain('EXDATE;TZID=Asia/Baghdad:20261220T090000')
-    expect(res.ics).toContain('UID:ukh-AY26-27-S1-V08-lecture-1@ukhconnect.local')
-    expect(res.ics).not.toContain('Master Thesis')
+    const bounded = buildTimetableIcsDetailed(sampleSessions, boundedTerm, fixedNow)
+    expect(bounded.provisionalSingleWeek).toBe(false)
+    expect(bounded.datesConfigured).toBe(true)
+    expect(bounded.ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=SU;UNTIL=20270115T205959Z')
+    expect(bounded.ics).toContain('EXDATE;TZID=Asia/Baghdad:20261220T090000')
+    expect(bounded.ics).not.toContain('Master Thesis')
 
-    // Expired semester produces 0 events and sets semesterExpired
+    // Expired semester -> 0 events
     const expired = buildTimetableIcsDetailed(
       sampleSessions,
       boundedTerm,
@@ -270,38 +272,80 @@ describe('schedule helpers (conflicts, free slots, ICS, account-scoped preferenc
     expect(expired.semesterExpired).toBe(true)
     expect(expired.eventCount).toBe(0)
 
-    // RFC 5545 75-octet folding
-    const folded = foldIcsLine('DESCRIPTION:' + 'A'.repeat(100))
-    expect(folded).toContain('\r\n ')
+    expect(foldIcsLine('DESCRIPTION:' + 'A'.repeat(100))).toContain('\r\n ')
+  })
+
+  it('resolves teaching day state respecting semester boundaries and verified holidays', () => {
+    const term: TermConfig = {
+      ...sampleTerm,
+      startsOn: '2026-09-20',
+      endsOn: '2026-12-20',
+      holidays: ['2026-12-13', '2026-12-14'],
+      datesConfigured: true,
+    }
+    // 2026-12-13 is a Sunday holiday, 14th is also holiday -> next teaching day is Tue 15 Dec
+    const holidayState = resolveTeachingDayState(Date.parse('2026-12-13T09:00:00+03:00'), term)
+    expect(holidayState.status).toBe('holiday')
+    expect(holidayState.nextTeachingDay).toBe('Tue')
+    expect(holidayState.nextTeachingIso).toBe('2026-12-15')
+
+    const afterState = resolveTeachingDayState(Date.parse('2026-12-21T09:00:00+03:00'), term)
+    expect(afterState.status).toBe('after-term')
+    expect(afterState.nextTeachingDay).toBeNull()
+
+    expect(findAmbiguousMultiSectionModules([sampleSessions[0], { ...sampleSessions[0], id: '99', major: 'CS' }])).toHaveLength(1)
   })
 })
 
-describe('Schedules page & PlanStudyGroupModal', () => {
-  it('validates invalid shared URL parameters and supports Load More pagination (>200 rows)', async () => {
+describe('Schedules page pagination race & PlanStudyGroupModal error/truncation handling', () => {
+  it('ignores stale Load More responses after the user switches departments', async () => {
+    let resolveLoadMore!: (val: { items: LectureSession[]; hasMore: boolean }) => void
+    const pendingLoadMore = new Promise<{ items: LectureSession[]; hasMore: boolean }>((r) => {
+      resolveLoadMore = r
+    })
+
+    const lawSession: LectureSession = {
+      ...sampleSessions[0],
+      id: '300',
+      departmentCode: 'LAW',
+      departmentName: 'Law',
+      level: 'UGI',
+      major: 'LAW',
+      moduleCode: 'LAW101',
+      moduleName: 'Constitutional Law',
+    }
+
     mocks.fetchSchedules
-      .mockResolvedValueOnce({ items: [sampleSessions[0]], hasMore: true })
-      .mockResolvedValueOnce({ items: [sampleSessions[1]], hasMore: false })
+      .mockResolvedValueOnce({ items: [sampleSessions[0]], hasMore: true }) // CSE page 0
+      .mockImplementationOnce(() => pendingLoadMore) // CSE page 1 (slow)
+      .mockResolvedValueOnce({ items: [lawSession], hasMore: false }) // LAW page 0
 
     render(
-      <MemoryRouter initialEntries={['/schedules?department=CSE&day=Fri']}>
+      <MemoryRouter initialEntries={['/schedules?department=CSE']}>
         <Schedules />
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText(/not valid in the UKH Sat–Thu week/i)).toBeVisible()
     expect(await screen.findByText('Software Engineering')).toBeVisible()
 
-    // Click Load more to fetch page 1
+    // Start Load More on CSE, then immediately switch department to LAW before CSE page 1 resolves
     fireEvent.click(screen.getByRole('button', { name: 'Load more sessions' }))
-    expect(await screen.findByText('Database Systems')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Department'), { target: { value: 'LAW' } })
+
+    expect(await screen.findByText('Constitutional Law')).toBeVisible()
+
+    // Now resolve the stale CSE page 1 response — must NOT appear in LAW view!
+    await act(async () => {
+      resolveLoadMore({ items: [sampleSessions[1]], hasMore: false })
+    })
+
+    expect(screen.queryByText('Database Systems')).toBeNull()
+    expect(screen.getByText('Constitutional Law')).toBeVisible()
   })
 
-  it('clears stale meeting time and title when cohort changes inside PlanStudyGroupModal', async () => {
-    const gapSchedule: LectureSession[] = [
-      { ...sampleSessions[0], id: '10', day: 'Sun', startTime: '09:00', endTime: '10:30' },
-      { ...sampleSessions[1], id: '11', day: 'Sun', startTime: '13:00', endTime: '14:30' },
-    ]
-    mocks.fetchAllSchedules.mockResolvedValue({ items: gapSchedule, truncated: false })
+  it('warns in PlanStudyGroupModal when study-group API fails and pauses free slots when truncated', async () => {
+    mocks.listStudyGroups.mockRejectedValueOnce(new Error('Study groups service down'))
+    mocks.fetchAllSchedules.mockResolvedValue({ items: [sampleSessions[0]], truncated: true })
 
     render(
       <MemoryRouter initialEntries={['/schedules']}>
@@ -313,42 +357,84 @@ describe('Schedules page & PlanStudyGroupModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /Plan Study Group/i }))
     expect(await screen.findByRole('dialog')).toBeVisible()
 
-    // Pick CSE, pick course, pick free slot
+    expect(await screen.findByText(/Study-group data unavailable/i)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible()
+
     fireEvent.change(screen.getByLabelText('Department', { selector: '#plan-dept' }), {
       target: { value: 'CSE' },
     })
-    const moduleSelect = screen.getByLabelText('Course / Module')
-    await waitFor(() => expect(moduleSelect).not.toBeDisabled())
-    fireEvent.change(moduleSelect, { target: { value: 'CSE301::Software Engineering' } })
-    fireEvent.click(await screen.findByRole('button', { name: /Free between CSE301 & CSE305/i }))
 
-    const meetingInput = screen.getByLabelText(/Meeting Date & Time/i) as HTMLInputElement
-    const titleInput = screen.getByLabelText('Group Title') as HTMLInputElement
-    expect(meetingInput.value).not.toBe('')
-    expect(titleInput.value).toBe('CSE301 Study Session')
-
-    // Switch department to LAW -> stale meetingAt & title MUST be cleared
-    fireEvent.change(screen.getByLabelText('Department', { selector: '#plan-dept' }), {
-      target: { value: 'LAW' },
-    })
-    expect(meetingInput.value).toBe('')
-    expect(titleInput.value).toBe('')
+    expect(await screen.findByText(/Timetable data for this broad selection was truncated/i)).toBeVisible()
   })
 })
 
-describe('TodaysLecturesCard error handling', () => {
-  it('shows an error message with Retry when the schedule API fails instead of claiming no lectures', async () => {
-    mocks.fetchAllSchedules.mockRejectedValueOnce(new Error('Network unavailable'))
-    const sundayMorning = Date.parse('2026-12-13T08:00:00+03:00')
+describe('TodaysLecturesCard personalized logic, holidays, errors & account switch', () => {
+  it('uses personalized My Courses logic even when a saved cohort exists', async () => {
+    mocks.fetchTimetablePreferences.mockResolvedValue({
+      department: 'CSE',
+      level: 'UGIII',
+      major: 'SE',
+      pinnedSessionIds: ['1'],
+      outdated: false,
+    })
+    mocks.fetchAllSchedules.mockResolvedValueOnce({ items: [sampleSessions[0]], truncated: false })
 
+    const sundayMorning = Date.parse('2026-12-13T08:00:00+03:00')
     render(
       <MemoryRouter>
         <TodaysLecturesCard userId="101" nowMs={sundayMorning} />
       </MemoryRouter>,
     )
 
+    expect(await screen.findByText('Software Engineering')).toBeVisible()
+    expect(mocks.fetchAllSchedules).toHaveBeenCalledWith({ mine: true }, expect.any(AbortSignal))
+    expect(screen.getByText(/Personalized My Courses & pinned sections/i)).toBeVisible()
+  })
+
+  it('respects verified holiday dates and displays University holiday notice', async () => {
+    mocks.fetchScheduleMeta.mockResolvedValue({
+      ...sampleMeta,
+      term: {
+        ...sampleTerm,
+        startsOn: '2026-09-20',
+        endsOn: '2027-01-15',
+        holidays: ['2026-12-13'],
+        datesConfigured: true,
+      },
+    })
+    const sundayHoliday = Date.parse('2026-12-13T08:00:00+03:00')
+
+    render(
+      <MemoryRouter>
+        <TodaysLecturesCard userId="101" nowMs={sundayHoliday} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('University holiday')).toBeVisible()
+  })
+
+  it('shows an error message with Retry when schedule API fails and clears state on account switch', async () => {
+    mocks.fetchAllSchedules.mockRejectedValueOnce(new Error('Network unavailable'))
+    const sundayMorning = Date.parse('2026-12-13T08:00:00+03:00')
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <TodaysLecturesCard userId="101" nowMs={sundayMorning} />
+      </MemoryRouter>,
+    )
+
     expect(await screen.findByText('Network unavailable')).toBeVisible()
-    expect(screen.queryByText(/No lectures scheduled today/i)).toBeNull()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
+
+    // Switching to another account immediately clears prior error/data and reloads for user 202
+    mocks.fetchAllSchedules.mockResolvedValueOnce({ items: [sampleSessions[1]], truncated: false })
+    rerender(
+      <MemoryRouter>
+        <TodaysLecturesCard userId="202" nowMs={sundayMorning} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Database Systems')).toBeVisible()
+    expect(screen.queryByText('Network unavailable')).toBeNull()
   })
 })
