@@ -1,0 +1,112 @@
+P9 execution evidence | Aland Seerwan | 11 December 2026
+Commit 6d2212d59a209718a902cc4987bc1038ab740c97 plus the two uncommitted test classes.
+Java 21, Maven 3.9.11, isolated PostgreSQL 16.14 on loopback, database ukh_test.
+Maven Surefire output excerpts
+
+$ mvn -Dtest=AnnouncementTest,ClubLeaderEditTest clean test
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.118 s -- in edu.ukh.connect.model.AnnouncementTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.004 s -- in edu.ukh.connect.model.ClubLeaderEditTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-11T22:07:49+03:00
+
+$ mvn test
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.385 s -- in edu.ukh.connect.PersistenceRestartTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.511 s -- in edu.ukh.connect.TestDatabaseTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.011 s -- in edu.ukh.connect.controller.AdminControllerTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.967 s -- in edu.ukh.connect.controller.ClubControllerTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.896 s -- in edu.ukh.connect.controller.HomeControllerTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in edu.ukh.connect.model.AccountEmailTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.787 s -- in edu.ukh.connect.model.AccountPersistenceTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in edu.ukh.connect.model.AnnouncementTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.538 s -- in edu.ukh.connect.model.ClubIdentityTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in edu.ukh.connect.model.ClubLeaderEditTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in edu.ukh.connect.model.ClubTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in edu.ukh.connect.model.StudentProfileTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.006 s -- in edu.ukh.connect.model.StudentTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.722 s -- in edu.ukh.connect.security.DataPrivacySecurityTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.754 s -- in edu.ukh.connect.security.RoleAuthorizationSecurityTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.679 s -- in edu.ukh.connect.security.WebAndInputSecurityTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.791 s -- in edu.ukh.connect.service.AdminServiceTest
+[INFO] Tests run: 25, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.148 s -- in edu.ukh.connect.service.AnnouncementServiceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.808 s -- in edu.ukh.connect.service.ClubLeaveTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.463 s -- in edu.ukh.connect.service.ClubServiceTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.053 s -- in edu.ukh.connect.service.DashboardServiceTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.554 s -- in edu.ukh.connect.service.GroupServiceTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.795 s -- in edu.ukh.connect.service.MembershipIntegrityTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.781 s -- in edu.ukh.connect.service.StudentServiceTest
+[INFO] Tests run: 32, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.190 s -- in edu.ukh.connect.service.StudyGroupJoinTest
+[INFO] Tests run: 161, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-11T22:08:27+03:00
+
+System checks S01 and S02 | Running application, dev profile, disposable schema.
+Each session selected Demo organizer with POST /clubs/session and its own cookie jar.
+
+Session 1: GET /clubs/1, HTTP 200
+Response SHA-256 6a4c2668edaffa475369ebcab16e9a30af0aef37bb0d92d4c6fb29872f4b4170
+Rendered role and buttons, followed by the complete rendered announcement section:
+<button type="submit" class="btn btn-secondary">Switch Student</button>
+<span class="badge badge-leader">Club Leader</span>
+<button type="submit" class="btn btn-danger">Leave Club</button>
+<button type="submit" class="btn btn-primary">Save Changes</button>
+<section class="panel" aria-label="Club announcements">
+        <h2>Club Announcements</h2>
+
+
+        <div class="stack-list">
+            <article class="list-item">
+                <h3>Friday screening</h3>
+                <p>Meet at six.</p>
+                <p class="muted">
+                    Posted:
+                    <span>2026-12-11 22:08</span>
+                    (Asia/Baghdad)
+                </p>
+            </article>
+        </div>
+    </section>
+
+Session 2: GET /clubs/1, HTTP 200
+Response SHA-256 6a4c2668edaffa475369ebcab16e9a30af0aef37bb0d92d4c6fb29872f4b4170
+Rendered role and buttons, followed by the complete rendered announcement section:
+<button type="submit" class="btn btn-secondary">Switch Student</button>
+<span class="badge badge-leader">Club Leader</span>
+<button type="submit" class="btn btn-danger">Leave Club</button>
+<button type="submit" class="btn btn-primary">Save Changes</button>
+<section class="panel" aria-label="Club announcements">
+        <h2>Club Announcements</h2>
+
+
+        <div class="stack-list">
+            <article class="list-item">
+                <h3>Friday screening</h3>
+                <p>Meet at six.</p>
+                <p class="muted">
+                    Posted:
+                    <span>2026-12-11 22:08</span>
+                    (Asia/Baghdad)
+                </p>
+            </article>
+        </div>
+    </section>
+
+Additional exploratory Announcement model checks (Java 21):
+Missing club ID: IllegalArgumentException
+Tab-only title: IllegalArgumentException
+Missing replacement body: IllegalArgumentException
+Original content preserved; subsequent valid edit succeeded.
+
+Saaj-demo PR #83 verification | 11 December 2026
+Base revision 92ab585a5d27bb9aa18e70c0323acb539909341b plus the P9 changes.
+Java 21, Maven 3.9.11, PostgreSQL 18.7 in an isolated loopback container, and Node 24.
+
+$ mvn -B -ntp -Dtest=AnnouncementTest,ClubLeaderEditTest clean test
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+$ mvn -o -B -ntp clean verify
+[INFO] Tests run: 46, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+Frontend typecheck and build passed. Vitest ran 68 cases and all passed.
