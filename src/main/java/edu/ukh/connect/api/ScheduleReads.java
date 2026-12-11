@@ -1,10 +1,13 @@
 package edu.ukh.connect.api;
 
 import edu.ukh.connect.api.PortalReads.Page;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -13,12 +16,21 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-/** Bounded, indexed SQL read projections for UKH lecture schedules. */
+/**
+ * Bounded, indexed SQL read projections for UKH lecture schedules.
+ * Accepts plain {@code Long} user IDs so read logic stays decoupled from any specific security wrapper.
+ */
 @Repository
 public class ScheduleReads {
+
+    /** Maximum allowed page size for a single timetable request. */
+    public static final int MAX_PAGE_SIZE = 300;
+    /** Maximum allowed page index to guard against abusive offsets. */
+    public static final int MAX_PAGE_INDEX = 100_000;
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
     private static final List<String> ACADEMIC_DAYS = List.of("Sat", "Sun", "Mon", "Tue", "Wed", "Thu");
@@ -37,21 +49,71 @@ public class ScheduleReads {
             Map.entry("PhD Mid-Year Intake", 12)
     );
 
-    public record LevelOption(String level, List<String> majors) {}
-    public record DepartmentOption(String code, String name, List<LevelOption> levels) {}
-    public record ScheduleMeta(String termLabel, List<String> days,
-                               List<DepartmentOption> departments, long totalSessions) {}
-    public record LectureSessionView(String id, String departmentCode, String departmentName,
-                                     String level, String major, String moduleCode, String moduleName,
-                                     String credits, String day, String startTime, String endTime,
-                                     String room, String moduleLeader, boolean byAppointment) {}
-
-    private final JdbcTemplate sql;
-
-    ScheduleReads(JdbcTemplate sql) {
-        this.sql = sql;
+    /** Academic term metadata exposed to clients for semester-aware calendar export and planning. */
+    public record TermConfig(
+            String code,
+            String label,
+            String academicYear,
+            String semester,
+            String version,
+            String startsOn,
+            String endsOn,
+            List<String> holidays,
+            boolean datesConfigured) {
     }
 
+    /** Available majors/sections within an academic level. */
+    public record LevelOption(String level, List<String> majors) {}
+
+    /** Available academic levels within a university department. */
+    public record DepartmentOption(String code, String name, List<LevelOption> levels) {}
+
+    /** University-wide timetable hierarchy and active academic term metadata. */
+    public record ScheduleMeta(
+            String termLabel,
+            TermConfig term,
+            List<String> days,
+            List<DepartmentOption> departments,
+            long totalSessions) {
+    }
+
+    /** Read projection for a single lecture session. */
+    public record LectureSessionView(
+            String id,
+            String departmentCode,
+            String departmentName,
+            String level,
+            String major,
+            String moduleCode,
+            String moduleName,
+            String credits,
+            String day,
+            String startTime,
+            String endTime,
+            String room,
+            String moduleLeader,
+            boolean byAppointment) {
+    }
+
+    private final JdbcTemplate sql;
+    private final String configuredStartDate;
+    private final String configuredEndDate;
+    private final String configuredHolidays;
+
+    ScheduleReads(
+            JdbcTemplate sql,
+            @Value("${ukh.timetable.term-start-date:}") String configuredStartDate,
+            @Value("${ukh.timetable.term-end-date:}") String configuredEndDate,
+            @Value("${ukh.timetable.holidays:}") String configuredHolidays) {
+        this.sql = sql;
+        this.configuredStartDate = clean(configuredStartDate);
+        this.configuredEndDate = clean(configuredEndDate);
+        this.configuredHolidays = clean(configuredHolidays);
+    }
+
+    /**
+     * Returns the full university department → level → major hierarchy and active academic term metadata.
+     */
     public ScheduleMeta meta() {
         record HierarchyRow(String deptCode, String deptName, String level, String major) {}
         List<HierarchyRow> rows = sql.query("""
@@ -62,8 +124,7 @@ public class ScheduleReads {
                 rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)));
 
         Long total = sql.queryForObject("select count(*) from lecture_sessions", Long.class);
-        List<String> terms = sql.queryForList("select term_label from lecture_sessions limit 1", String.class);
-        String termLabel = terms.isEmpty() ? "AY26-27 Semester I (V-08)" : terms.getFirst();
+        TermConfig term = loadActiveTerm();
 
         Map<String, String> deptNames = new LinkedHashMap<>();
         Map<String, Map<String, Set<String>>> tree = new LinkedHashMap<>();
@@ -86,14 +147,35 @@ public class ScheduleReads {
             departments.add(new DepartmentOption(code, deptNames.get(code), levels));
         }
 
-        return new ScheduleMeta(termLabel, ACADEMIC_DAYS, List.copyOf(departments), total == null ? 0L : total);
+        return new ScheduleMeta(
+                term.label(),
+                term,
+                ACADEMIC_DAYS,
+                List.copyOf(departments),
+                total == null ? 0L : total);
     }
 
-    public Page<LectureSessionView> sessions(Long actorId, boolean mine, String department,
-                                             String level, String major, String day,
-                                             String search, int page, int size) {
-        if (page < 0 || page > 100_000 || size < 1 || size > 300) {
-            throw new IllegalArgumentException("Page must be nonnegative and size must be between 1 and 300.");
+    /**
+     * Queries bounded pages of lecture sessions. When {@code mine} is {@code false}, browsing is
+     * unrestricted across all university departments and cohorts. When {@code mine} is {@code true},
+     * sessions are matched using the student's explicitly pinned sessions and enrolled profile courses
+     * scoped to their saved personal cohort (with cross-department elective fallback).
+     *
+     * @throws IllegalArgumentException if pagination bounds or the {@code day} filter are invalid
+     */
+    public Page<LectureSessionView> sessions(
+            Long actorId,
+            boolean mine,
+            String department,
+            String level,
+            String major,
+            String day,
+            String search,
+            int page,
+            int size) {
+        if (page < 0 || page > MAX_PAGE_INDEX || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException(
+                    "Page must be nonnegative and size must be between 1 and " + MAX_PAGE_SIZE + ".");
         }
         String safeDept = clean(department);
         String safeLevel = clean(level);
@@ -104,6 +186,11 @@ public class ScheduleReads {
         String dayClause = "";
         List<Object> params = new ArrayList<>();
         if (mine) {
+            // Parameter positions for pinned sessions, course matches, pin overrides, and cohort scoping
+            params.add(actorId);
+            params.add(actorId);
+            params.add(actorId);
+            params.add(actorId);
             params.add(actorId);
         }
         params.add(safeDept);
@@ -133,14 +220,60 @@ public class ScheduleReads {
         params.add(safeSearch);
 
         String mineClause = mine ? """
-                and exists (
-                    select 1 from student_courses sc
-                    where sc.user_id = ?
-                      and (
-                          (s.module_code <> '' and (lower(sc.value) = lower(s.module_code)
-                              or strpos(lower(sc.value), lower(s.module_code)) > 0))
-                          or strpos(lower(s.module_name), lower(sc.value)) > 0
-                      )
+                and (
+                    exists (
+                        select 1 from student_timetable_pinned_sessions sp
+                        where sp.user_id = ? and sp.session_id = s.id
+                    )
+                    or (
+                        exists (
+                            select 1 from student_courses sc
+                            where sc.user_id = ?
+                              and (
+                                  (s.module_code <> '' and lower(s.module_code) <> 'tba'
+                                      and (lower(trim(sc.value)) = lower(s.module_code)
+                                           or lower(trim(sc.value)) like lower(s.module_code) || ' %'
+                                           or lower(trim(sc.value)) like lower(s.module_code) || '-%'
+                                           or lower(trim(sc.value)) like lower(s.module_code) || ':%'))
+                                  or (length(trim(sc.value)) >= 5
+                                      and strpos(lower(s.module_name), lower(trim(sc.value))) > 0)
+                              )
+                        )
+                        and not exists (
+                            select 1
+                            from student_timetable_pinned_sessions sp2
+                            join lecture_sessions pinned_ls on pinned_ls.id = sp2.session_id
+                            where sp2.user_id = ?
+                              and s.module_code <> ''
+                              and lower(pinned_ls.module_code) = lower(s.module_code)
+                              and sp2.session_id <> s.id
+                        )
+                        and (
+                            not exists (
+                                select 1 from student_timetable_preferences pref
+                                where pref.user_id = ? and pref.department_code <> ''
+                            )
+                            or exists (
+                                select 1 from student_timetable_preferences pref
+                                where pref.user_id = ?
+                                  and (
+                                      (lower(s.department_code) = lower(pref.department_code)
+                                       and (pref.academic_level = '' or lower(s.academic_level) = lower(pref.academic_level))
+                                       and (pref.major_section = '' or lower(s.major_section) = lower(pref.major_section)))
+                                      or not exists (
+                                          select 1 from lecture_sessions cohort_ls
+                                          where lower(cohort_ls.department_code) = lower(pref.department_code)
+                                            and (pref.academic_level = '' or lower(cohort_ls.academic_level) = lower(pref.academic_level))
+                                            and (pref.major_section = '' or lower(cohort_ls.major_section) = lower(pref.major_section))
+                                            and (
+                                                (s.module_code <> '' and lower(cohort_ls.module_code) = lower(s.module_code))
+                                                or (s.module_code = '' and lower(cohort_ls.module_name) = lower(s.module_name))
+                                            )
+                                      )
+                                  )
+                            )
+                        )
+                    )
                 )
                 """ : "";
 
@@ -183,6 +316,78 @@ public class ScheduleReads {
         return new Page<>(List.copyOf(rows.subList(0, Math.min(size, rows.size()))), rows.size() > size);
     }
 
+    private TermConfig loadActiveTerm() {
+        List<TermConfig> terms = sql.query("""
+                select term_code, term_label, academic_year, semester, timetable_version, starts_on, ends_on
+                from academic_terms
+                where active = true
+                order by term_code
+                limit 1
+                """, (rs, idx) -> {
+            Date dbStart = rs.getDate("starts_on");
+            Date dbEnd = rs.getDate("ends_on");
+            String start = resolveIsoDate(configuredStartDate, dbStart == null ? null : dbStart.toLocalDate());
+            String end = resolveIsoDate(configuredEndDate, dbEnd == null ? null : dbEnd.toLocalDate());
+            List<String> holidays = parseHolidayDates(configuredHolidays);
+            return new TermConfig(
+                    rs.getString("term_code"),
+                    rs.getString("term_label"),
+                    rs.getString("academic_year"),
+                    rs.getString("semester"),
+                    rs.getString("timetable_version"),
+                    start,
+                    end,
+                    holidays,
+                    start != null && end != null);
+        });
+
+        if (!terms.isEmpty()) {
+            return terms.getFirst();
+        }
+        String start = resolveIsoDate(configuredStartDate, null);
+        String end = resolveIsoDate(configuredEndDate, null);
+        return new TermConfig(
+                "AY26-27-S1-V08",
+                "AY26-27 Semester I (V-08)",
+                "2026-2027",
+                "Semester I",
+                "V-08",
+                start,
+                end,
+                parseHolidayDates(configuredHolidays),
+                start != null && end != null);
+    }
+
+    private static String resolveIsoDate(String configured, LocalDate fallback) {
+        if (!configured.isEmpty()) {
+            try {
+                return LocalDate.parse(configured).toString();
+            } catch (DateTimeParseException ignored) {
+                return fallback == null ? null : fallback.toString();
+            }
+        }
+        return fallback == null ? null : fallback.toString();
+    }
+
+    private static List<String> parseHolidayDates(String raw) {
+        if (raw.isEmpty()) {
+            return List.of();
+        }
+        List<String> dates = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            try {
+                dates.add(LocalDate.parse(trimmed).toString());
+            } catch (DateTimeParseException ignored) {
+                // Skip malformed optional date entries cleanly
+            }
+        }
+        return List.copyOf(dates);
+    }
+
     private static LectureSessionView mapSession(ResultSet rs, int row) throws SQLException {
         LocalTime start = rs.getObject("start_time", LocalTime.class);
         LocalTime end = rs.getObject("end_time", LocalTime.class);
@@ -200,8 +405,7 @@ public class ScheduleReads {
                 end == null ? null : end.format(HH_MM),
                 rs.getString("room"),
                 rs.getString("module_leader"),
-                rs.getBoolean("by_appointment")
-        );
+                rs.getBoolean("by_appointment"));
     }
 
     private static String clean(String value) {
