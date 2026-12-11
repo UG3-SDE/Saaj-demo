@@ -89,7 +89,7 @@ export default function EventDetailsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="academic-event-details-title"
@@ -99,7 +99,7 @@ export default function EventDetailsModal({
     >
       <div
         ref={dialogRef}
-        className="w-full max-w-lg rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="glass-modal-light w-full max-w-lg rounded-3xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-5">
           <div className="min-w-0">

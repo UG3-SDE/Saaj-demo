@@ -72,10 +72,10 @@ export default function DailyTimeline({
                 isInProgress
                   ? 'border-brand-300 bg-brand-50/70 shadow-xs'
                   : isCancelled
-                    ? 'border-rose-200/80 bg-rose-50/40 opacity-75'
+                    ? 'border-rose-200/80 bg-rose-50/50 backdrop-blur-sm opacity-75'
                     : isCompleted
-                      ? 'border-slate-200/80 bg-slate-50/70 opacity-75 hover:opacity-100'
-                      : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                      ? 'glass-surface-subtle opacity-75 hover:opacity-100'
+                      : 'glass-surface-subtle hover:bg-white/80'
               }`}
             >
               <div className="w-16 shrink-0 pt-0.5 font-mono text-xs font-semibold text-slate-600">

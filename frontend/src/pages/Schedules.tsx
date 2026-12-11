@@ -759,7 +759,7 @@ export default function Schedules() {
           <div
             role="group"
             aria-label="Timetable view"
-            className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-xs"
+            className="glass-surface-subtle inline-flex rounded-xl p-1"
           >
             <button
               type="button"
@@ -871,7 +871,7 @@ export default function Schedules() {
           {/* Filter panel */}
           <section
             aria-label="Timetable filters"
-            className="mt-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs"
+            className="glass-surface-subtle mt-4 rounded-2xl p-4"
           >
         <form
           role="search"
@@ -1263,7 +1263,7 @@ export default function Schedules() {
               <Loading label="Loading lecture sessions…" />
             </div>
           ) : sessions.length === 0 ? (
-            <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+            <div className="glass-surface-subtle mt-6 rounded-2xl border-dashed border-slate-300/80 p-8 text-center">
               <CalendarClock size={28} className="mx-auto text-slate-400" />
               <p className="mt-3 font-semibold text-navy-900">
                 {tab === 'mine'
@@ -1310,10 +1310,10 @@ export default function Schedules() {
                           <section
                             key={d}
                             aria-label={DAY_LABELS[d]}
-                            className={`flex min-w-0 flex-col rounded-2xl border bg-white shadow-xs ${
+                            className={`glass-surface-subtle flex min-w-0 flex-col rounded-2xl ${
                               isToday
                                 ? 'border-brand-300 ring-1 ring-brand-200/70'
-                                : 'border-slate-200/90'
+                                : ''
                             }`}
                           >
                             <header

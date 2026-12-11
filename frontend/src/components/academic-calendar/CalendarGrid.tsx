@@ -159,7 +159,7 @@ export default function CalendarGrid({
     const isHoliday = holidaySet.has(anchorDateIso)
 
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div className="glass-surface rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h3 className="text-base font-semibold text-navy-950">
@@ -245,8 +245,8 @@ export default function CalendarGrid({
   if (view === 'week') {
     const week = getWeekRangeSatToFri(anchorDateIso)
     return (
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
-        <div className="grid min-w-[760px] grid-cols-7 divide-x divide-slate-200">
+      <div className="glass-surface overflow-x-auto rounded-2xl">
+        <div className="grid min-w-[760px] grid-cols-7 divide-x divide-slate-200/70">
           {week.days.map((dateIso, idx) => {
             const hdr = formatShortDayHeader(dateIso)
             const isToday = dateIso === todayIso
@@ -259,7 +259,7 @@ export default function CalendarGrid({
               <div
                 key={dateIso}
                 className={`flex min-h-[340px] flex-col ${
-                  isFriday ? 'bg-slate-50/70' : 'bg-white'
+                  isFriday ? 'bg-slate-100/40' : 'bg-white/35'
                 }`}
               >
                 <button
@@ -334,9 +334,9 @@ export default function CalendarGrid({
   const weekdayHeaders = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+    <div className="glass-surface overflow-x-auto rounded-2xl">
       <div className="min-w-[640px]">
-        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+        <div className="grid grid-cols-7 border-b border-slate-200/70 bg-white/40">
           {weekdayHeaders.map((wd) => (
             <div
               key={wd}

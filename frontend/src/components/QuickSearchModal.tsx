@@ -287,7 +287,7 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-navy-950/65 p-4 pt-16 backdrop-blur-xs sm:pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-navy-950/65 p-4 pt-16 backdrop-blur-md sm:pt-24"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -297,7 +297,7 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
         role="dialog"
         aria-modal="true"
         aria-label="Quick campus search"
-        className="w-full max-w-xl overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl"
+        className="glass-modal-light w-full max-w-xl overflow-hidden rounded-3xl text-slate-900"
       >
         {/* Search input bar */}
         <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3.5">

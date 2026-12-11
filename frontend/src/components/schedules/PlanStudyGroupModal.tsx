@@ -390,7 +390,7 @@ export default function PlanStudyGroupModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-md"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -400,7 +400,7 @@ export default function PlanStudyGroupModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="plan-study-group-title"
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="glass-modal-light flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl"
       >
         <header className="flex items-start justify-between gap-4 bg-navy-900 px-6 py-5 text-white">
           <div>
