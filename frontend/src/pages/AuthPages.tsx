@@ -15,10 +15,10 @@ import { useCampus } from '../campus/CampusContext'
 type Errors = Record<string, string>
 
 const spatialInputCls =
-  'w-full rounded-xl border border-white/18 bg-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-white/45 shadow-2xs transition duration-150 focus:border-white/55 focus:bg-white/15 focus:outline-none focus:ring-3 focus:ring-white/15 aria-[invalid=true]:border-red-300/80 aria-[invalid=true]:ring-red-400/20'
+  'w-full min-h-[44px] rounded-xl border border-white/18 bg-white/10 px-3.5 py-2.5 text-base sm:text-sm text-white placeholder:text-white/45 shadow-2xs transition duration-150 focus:border-white/55 focus:bg-white/15 focus:outline-none focus:ring-3 focus:ring-white/15 aria-[invalid=true]:border-red-300/80 aria-[invalid=true]:ring-red-400/20'
 
 const spatialPrimaryBtnCls =
-  'w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-xs transition-all duration-150 hover:bg-white/92 active:scale-[0.99] disabled:opacity-55 disabled:pointer-events-none cursor-pointer'
+  'w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-xs transition-all duration-150 hover:bg-white/92 active:scale-[0.99] disabled:opacity-55 disabled:pointer-events-none cursor-pointer'
 
 function useForm() {
   const [errors, setErrors] = useState<Errors>({})

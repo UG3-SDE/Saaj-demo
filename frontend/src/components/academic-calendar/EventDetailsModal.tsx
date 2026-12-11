@@ -16,6 +16,7 @@ import {
   type AcademicEvent,
   type EventConflictInfo,
 } from '../../lib/academic-calendar'
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock'
 import { btnCls } from '../ui'
 
 interface EventDetailsModalProps {
@@ -40,6 +41,7 @@ export default function EventDetailsModal({
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  useBodyScrollLock(Boolean(event))
 
   useEffect(() => {
     if (event) {
@@ -99,7 +101,7 @@ export default function EventDetailsModal({
     >
       <div
         ref={dialogRef}
-        className="glass-modal-light w-full max-w-lg rounded-3xl"
+        className="glass-modal-light flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-5">
           <div className="min-w-0">
@@ -143,7 +145,7 @@ export default function EventDetailsModal({
           </button>
         </div>
 
-        <div className="space-y-4 px-6 py-5 text-sm text-slate-700">
+        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm text-slate-700">
           {conflict && (
             <div
               className={`flex items-start gap-2.5 rounded-2xl border p-3 text-xs ${

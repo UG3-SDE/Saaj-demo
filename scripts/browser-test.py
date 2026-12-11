@@ -155,6 +155,14 @@ def run():
         go('/calendar')
         shown('Academic Calendar')
         assert js('return document.documentElement.scrollWidth<=innerWidth')
+        go('/schedules')
+        shown('Lecture Timetable')
+        assert js('return document.documentElement.scrollWidth<=innerWidth')
+        for w in (320, 390, 768, 1024, 1440):
+            viewport(w)
+            for path in ('/dashboard', '/calendar', '/schedules', '/clubs'):
+                go(path)
+                assert js('return document.documentElement.scrollWidth<=innerWidth'), f'overflow at {w}px on {path}'
         viewport(1280)
         go('/calendar')
         shown('Academic Calendar')

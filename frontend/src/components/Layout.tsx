@@ -14,7 +14,7 @@ export default function Layout() {
         >
           <Outlet />
         </main>
-        <footer className="py-8 text-center text-xs text-slate-700">
+        <footer className="py-8 pb-24 text-center text-xs text-slate-700 md:pb-8">
           UKHConnect · Student prototype ·{' '}
           <Link className="underline" to="/about">
             About this project

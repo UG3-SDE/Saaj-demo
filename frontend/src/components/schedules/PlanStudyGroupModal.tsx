@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarClock, Check, Clock, Sparkles, Users, X } from 'lucide-react'
 import { Field, Notice, btnCls, inputCls } from '../ui'
 import { extractErrorMessage } from '../../lib/api'
+import { useBodyScrollLock } from '../../lib/useBodyScrollLock'
 import {
   fetchAllSchedules,
   findFreeStudySlots,
@@ -62,6 +63,7 @@ export default function PlanStudyGroupModal({
   const dialogRef = useRef<HTMLDivElement>(null)
   const deptSelectRef = useRef<HTMLSelectElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  useBodyScrollLock(open)
 
   const [department, setDepartment] = useState(initialDepartment)
   const [level, setLevel] = useState(initialLevel)
