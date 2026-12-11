@@ -75,6 +75,33 @@ class ScheduleApiIntegrationTest extends DatabaseTest {
         mvc.perform(get("/api/schedules/meta")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/schedules")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/schedules/preferences")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/schedules/rooms/free")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void computesFreeAndOccupiedCampusRoomsForRequestedDayAndTime() throws Exception {
+        MockHttpSession session = registerAndLogin("rooms", "198.51.100.91");
+
+        // Sunday 09:30 has active lectures and free classrooms across all 47 distinct campus rooms
+        JsonNode res = json.readTree(mvc.perform(get("/api/schedules/rooms/free")
+                        .session(session)
+                        .param("day", "Sun")
+                        .param("time", "09:30"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+
+        assertEquals("Sun", res.get("day").asText());
+        assertEquals("09:30", res.get("time").asText());
+        assertEquals(47, res.get("rooms").size());
+        assertEquals(47, res.get("freeCount").asInt() + res.get("occupiedCount").asInt());
+        assertTrue(res.get("freeCount").asInt() > 0, "Expected free rooms on Sunday 09:30");
+        assertTrue(res.get("occupiedCount").asInt() > 0, "Expected occupied rooms on Sunday 09:30");
+
+        // Invalid day or malformed time is rejected with 400
+        mvc.perform(get("/api/schedules/rooms/free").session(session).param("day", "Fri"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/schedules/rooms/free").session(session).param("day", "Sun").param("time", "99:99"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

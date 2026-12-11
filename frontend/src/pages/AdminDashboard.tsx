@@ -20,6 +20,12 @@ import {
   type ModerationEntry,
   type SystemCounts,
 } from '../lib/admin'
+import {
+  approveClubRequest,
+  listAdminClubRequests,
+  rejectClubRequest,
+  type ClubRequest,
+} from '../lib/clubRequests'
 import { useAuth } from '../lib/auth'
 import { errorMessage, fetchLeaders, type Announcement, type Club, type Person } from '../lib/clubs'
 import type { StudyGroup } from '../lib/studyGroups'
@@ -41,6 +47,7 @@ export default function AdminDashboard() {
   const [noticeLimit, setNoticeLimit] = useState(10)
   const [groupLimit, setGroupLimit] = useState(10)
   const [moderationLog, setModerationLog] = useState<ModerationEntry[]>([])
+  const [clubRequests, setClubRequests] = useState<ClubRequest[]>([])
   const [clubLeaders, setClubLeaders] = useState<Person[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -78,6 +85,9 @@ export default function AdminDashboard() {
       setAnnouncements(noticesList)
       setStudyGroups(groupsList)
       setModerationLog(logEntries)
+      listAdminClubRequests()
+        .then(setClubRequests)
+        .catch(() => setClubRequests([]))
     } catch (err) {
       setError(errorMessage(err, 'Failed to load administrator data.'))
     } finally {
@@ -276,6 +286,43 @@ export default function AdminDashboard() {
     }
   }
 
+  async function handleApproveClubRequest(req: ClubRequest) {
+    setBusy(true)
+    setError('')
+    setSuccess('')
+    try {
+      await approveClubRequest(req.id, moderationReason.trim())
+      setSuccess(`Approved "${req.name}" and assigned ${req.requesterName} as club leader.`)
+      setModerationReason('')
+      await loadAdminData()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to approve club request.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleRejectClubRequest(req: ClubRequest) {
+    const reason = moderationReason.trim()
+    if (!reason) {
+      setError('Enter a moderation/review reason below before rejecting a club proposal.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setSuccess('')
+    try {
+      await rejectClubRequest(req.id, reason)
+      setSuccess(`Rejected club proposal "${req.name}".`)
+      setModerationReason('')
+      await loadAdminData()
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to reject club request.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div>
@@ -311,6 +358,79 @@ export default function AdminDashboard() {
               <span className="text-xs font-semibold uppercase text-slate-500">Visible Announcements</span>
               <p className="mt-2 text-3xl font-extrabold text-indigo-700">{counts.total_announcements}</p>
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* Student Club Proposals (US-11) */}
+      {clubRequests.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-navy-900">Club Creation Proposals</h2>
+              <p className="text-xs text-slate-500">
+                Approve a student proposal to create the club and assign the proposer as club leader,
+                or reject with a review reason.
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+              {clubRequests.filter((r) => r.status === 'PENDING').length} pending
+            </span>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {clubRequests.map((req) => (
+              <div
+                key={req.id}
+                className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong className="text-sm text-navy-900">{req.name}</strong>
+                    <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                      {req.category}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        req.status === 'APPROVED'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : req.status === 'REJECTED'
+                            ? 'bg-red-100 text-red-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {req.status}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-700">{req.description}</p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Proposed by <strong>{req.requesterName}</strong> · {formatBaghdad(req.createdAt)}
+                    {req.reviewNote ? ` · Note: ${req.reviewNote}` : ''}
+                  </p>
+                </div>
+
+                {req.status === 'PENDING' && (
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleApproveClubRequest(req)}
+                      className="cursor-pointer rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    >
+                      Approve &amp; Create
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRejectClubRequest(req)}
+                      className="cursor-pointer rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </section>
       )}

@@ -20,6 +20,7 @@ import {
   User,
   X,
 } from 'lucide-react'
+import FreeRoomsPanel from '../components/schedules/FreeRoomsPanel'
 import PlanStudyGroupModal from '../components/schedules/PlanStudyGroupModal'
 import { Loading } from '../components/ProtectedRoute'
 import { Notice, btnCls, inputCls } from '../components/ui'
@@ -52,7 +53,7 @@ import {
 } from '../lib/schedules'
 
 type ViewMode = 'grid' | 'list'
-type BrowseTab = 'browse' | 'mine'
+type BrowseTab = 'browse' | 'mine' | 'rooms'
 
 const PAGE_SIZE = 200
 
@@ -75,9 +76,10 @@ export default function Schedules() {
   const [filterNotice, setFilterNotice] = useState('')
   const [exportNotice, setExportNotice] = useState('')
 
-  const [tab, setTab] = useState<BrowseTab>(
-    searchParams.get('tab') === 'mine' ? 'mine' : 'browse',
-  )
+  const [tab, setTab] = useState<BrowseTab>(() => {
+    const t = searchParams.get('tab')
+    return t === 'mine' || t === 'rooms' ? t : 'browse'
+  })
   const [view, setView] = useState<ViewMode>('grid')
   const [department, setDepartment] = useState(
     hasUrlParams ? (searchParams.get('department') ?? '') : '',
@@ -93,6 +95,7 @@ export default function Schedules() {
   const [savingPref, setSavingPref] = useState(false)
   const [browseAll, setBrowseAll] = useState(false)
   const [plannerOpen, setPlannerOpen] = useState(false)
+  const [plannerLocation, setPlannerLocation] = useState('')
   const [copiedLink, setCopiedLink] = useState(false)
   const [exporting, setExporting] = useState(false)
 
@@ -134,14 +137,16 @@ export default function Schedules() {
   // Sync active filters to URL for shareable links
   useEffect(() => {
     const next = new URLSearchParams()
-    if (tab === 'mine') next.set('tab', 'mine')
+    if (tab === 'mine' || tab === 'rooms') next.set('tab', tab)
     if (tab === 'browse') {
       if (department) next.set('department', department)
       if (level) next.set('level', level)
       if (major) next.set('major', major)
     }
-    if (day) next.set('day', day)
-    if (debouncedSearch.trim()) next.set('search', debouncedSearch.trim())
+    if (tab !== 'rooms') {
+      if (day) next.set('day', day)
+      if (debouncedSearch.trim()) next.set('search', debouncedSearch.trim())
+    }
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true })
     }
@@ -237,7 +242,7 @@ export default function Schedules() {
       loadMoreControllerRef.current = null
       setLoadingMore(false)
 
-      if (!meta || showQuickPicker) {
+      if (!meta || showQuickPicker || tab === 'rooms') {
         setSessions([])
         setPage(0)
         setHasMore(false)
@@ -742,7 +747,10 @@ export default function Schedules() {
         <div className="flex flex-wrap items-center gap-2.5 self-start">
           <button
             type="button"
-            onClick={() => setPlannerOpen(true)}
+            onClick={() => {
+              setPlannerLocation('')
+              setPlannerOpen(true)
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-700"
           >
             <Sparkles size={14} />
@@ -808,6 +816,17 @@ export default function Schedules() {
           >
             My Courses
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('rooms')}
+            className={`cursor-pointer border-b-2 px-4 py-2 transition ${
+              tab === 'rooms'
+                ? 'border-brand-600 text-brand-600'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Free Rooms
+          </button>
         </div>
 
         {isBrowsingOtherThanSaved && savedCohort && (
@@ -839,11 +858,21 @@ export default function Schedules() {
         </div>
       )}
 
-      {/* Filter panel */}
-      <section
-        aria-label="Timetable filters"
-        className="mt-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs"
-      >
+      {/* Free Rooms Finder tab OR Timetable Filters + Grid/List */}
+      {tab === 'rooms' ? (
+        <FreeRoomsPanel
+          onPlanInRoom={(roomLabel) => {
+            setPlannerLocation(roomLabel)
+            setPlannerOpen(true)
+          }}
+        />
+      ) : (
+        <>
+          {/* Filter panel */}
+          <section
+            aria-label="Timetable filters"
+            className="mt-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs"
+          >
         <form
           role="search"
           onSubmit={(e) => e.preventDefault()}
@@ -1392,14 +1421,20 @@ export default function Schedules() {
           )}
         </>
       )}
+        </>
+      )}
 
       <PlanStudyGroupModal
         open={plannerOpen}
-        onClose={() => setPlannerOpen(false)}
+        onClose={() => {
+          setPlannerOpen(false)
+          setPlannerLocation('')
+        }}
         meta={meta}
         initialDepartment={department || savedCohort?.department || ''}
         initialLevel={department ? level : savedCohort?.level || ''}
         initialMajor={department ? major : savedCohort?.major || ''}
+        initialLocation={plannerLocation}
       />
     </div>
   )

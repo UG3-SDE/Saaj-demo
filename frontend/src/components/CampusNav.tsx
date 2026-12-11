@@ -1,20 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu, X, UserRound } from 'lucide-react'
+import { LogOut, Menu, Search, X, UserRound } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import CampusBrand from './CampusBrand'
+import NotificationsBell from './NotificationsBell'
+import QuickSearchModal from './QuickSearchModal'
 
 export default function CampusNav() {
   const { isLeader, isAdmin, logout: signOut } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [error, setError] = useState(false)
   const header = useRef<HTMLElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     setOpen(false)
   }, [location])
+  useEffect(() => {
+    function onShortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setOpen(false)
+        setSearchOpen((prev) => !prev)
+      }
+    }
+    window.addEventListener('keydown', onShortcut)
+    return () => window.removeEventListener('keydown', onShortcut)
+  }, [])
   useEffect(() => {
     if (!open) return
     function outside(e: Event) {
@@ -74,7 +88,20 @@ export default function CampusNav() {
             </NavLink>
           ))}
         </nav>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Quick search"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-white/10 px-2.5 py-2 text-xs font-medium text-white transition hover:bg-white/20 sm:px-3.5"
+          >
+            <Search size={15} />
+            <span className="hidden sm:inline text-white/80">Search…</span>
+            <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 lg:inline">
+              Ctrl K
+            </kbd>
+          </button>
+          <NotificationsBell />
           <Link
             to="/account"
             aria-label="Account"
@@ -125,6 +152,7 @@ export default function CampusNav() {
           </p>
         )}
       </nav>
+      <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </header>
   )
 }
