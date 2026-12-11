@@ -2,6 +2,11 @@
 
 This is the master integration and migration reference for porting the verified full-stack demo features from **`UG3-SDE/Saaj-demo`** into the official university team repository **`UG3-SDE/SAAJ`** selectively, safely, and with minimal merge conflicts.
 
+> **Repository Roles & Integration Boundary:**
+> - **`UG3-SDE/SAAJ` (`main`)** is the **authoritative backend** repository. Do not replace its core services, authentication, or domain models with demo-specific implementations.
+> - **`UG3-SDE/Saaj-demo`** is the **independently functional, stable source of the polished React frontend** and additive campus features not yet present in `SAAJ` main. Do not restructure `Saaj-demo`'s backend solely to mirror `SAAJ` main.
+> - **Integration approach:** Port the modular React frontend (`frontend/src/`) plus only the **minimum additive backend extensions** (`ScheduleController`/`ScheduleReads`/`SchedulePreferenceService`, `ClubRequestController`/`ClubRequestService`, and SPA route forwarding) adapted to `SAAJ` main's authoritative services and authentication layer.
+>
 > **Companion Feature Guides:**
 > - Timetable & Smart Study Group Planner: `docs/SCHEDULES_MIGRATION_GUIDE.md`
 > - My Day & Unified Academic Calendar: `docs/ACADEMIC_CALENDAR_MIGRATION_GUIDE.md`
