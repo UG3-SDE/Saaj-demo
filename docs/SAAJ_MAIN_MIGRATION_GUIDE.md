@@ -36,6 +36,7 @@ This is the master integration and migration reference for porting the verified 
 - `frontend/src/lib/schedules/{types,api,preferences,conflicts,freeSlots,ics,rooms,index}.ts`
 - `frontend/src/lib/academic-calendar/{types,dates,adapters,conflicts,events,export,useAcademicCalendarData,index}.ts`
 - `frontend/src/lib/clubRequests.ts`
+- `frontend/src/lib/useBodyScrollLock.ts` (shared modal background scroll-lock hook)
 
 ### UI Components (`frontend/src/components/`)
 - `frontend/src/components/schedules/{PlanStudyGroupModal,TodaysLecturesCard,FreeRoomsPanel}.tsx`

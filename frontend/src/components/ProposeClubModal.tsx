@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Sparkles, X } from 'lucide-react'
 import { Field, Notice, btnCls, inputCls } from './ui'
 import { extractErrorMessage } from '../lib/api'
+import { useBodyScrollLock } from '../lib/useBodyScrollLock'
 import {
   listMyClubRequests,
   submitClubRequest,
@@ -25,6 +26,7 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  useBodyScrollLock(open)
 
   const loadHistory = useCallback(async (signal?: AbortSignal) => {
     setLoadingHistory(true)

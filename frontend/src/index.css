@@ -159,6 +159,46 @@ body {
     inset 0 1px 0 0 rgba(255, 255, 255, 0.2);
 }
 
+/* Avoid redundant nested backdrop-filter layers inside glass panels to keep mobile scrolling smooth */
+.glass-surface .glass-surface-subtle,
+.board-panel .glass-surface-subtle {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* Reduce GPU blur cost on narrow mobile screens while preserving the frosted glass aesthetic */
+@media (max-width: 767px) {
+  .glass-nav,
+  .glass-pill,
+  .glass-hero-panel,
+  .glass-auth-panel,
+  .glass-modal-light,
+  .glass-surface,
+  .glass-dark-card,
+  .board-panel {
+    backdrop-filter: blur(14px) saturate(145%);
+    -webkit-backdrop-filter: blur(14px) saturate(145%);
+  }
+}
+
+/* Accessible high-contrast fallback when backdrop-filter is unsupported */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-nav,
+  .glass-pill,
+  .glass-hero-panel,
+  .glass-auth-panel,
+  .glass-dark-card {
+    background: rgba(10, 20, 38, 0.94);
+  }
+  .glass-modal-light,
+  .glass-surface,
+  .glass-surface-subtle,
+  .board-panel {
+    background: rgba(255, 255, 255, 0.96);
+  }
+}
+
 /* Subtle optical text shadow for legible type on airy glass over bright sky */
 .text-spatial {
   text-shadow: 0 1px 10px rgba(8, 15, 28, 0.28);

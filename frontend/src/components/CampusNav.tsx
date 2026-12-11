@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut, Menu, Search, X, UserRound } from 'lucide-react'
+import {
+  CalendarClock,
+  CalendarDays,
+  Home,
+  Landmark,
+  LogOut,
+  Menu,
+  Search,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import CampusBrand from './CampusBrand'
 import NotificationsBell from './NotificationsBell'
@@ -75,9 +86,9 @@ export default function CampusNav() {
         }
       }}
     >
-      <div className="glass-nav flex h-13 items-center justify-between rounded-full px-3 sm:px-4">
+      <div className="glass-nav flex h-13 items-center justify-between gap-1 rounded-full px-2 sm:px-4">
         <CampusBrand />
-        <nav aria-label="Campus" className="hidden gap-1 md:flex">
+        <nav aria-label="Campus" className="hidden gap-1 lg:flex">
           {primary.map(([path, label]) => (
             <NavLink
               key={path}
@@ -88,12 +99,12 @@ export default function CampusNav() {
             </NavLink>
           ))}
         </nav>
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Quick search"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-white/10 px-2.5 py-2 text-xs font-medium text-white transition hover:bg-white/20 sm:px-3.5"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-white/10 p-2 text-xs font-medium text-white transition hover:bg-white/20 sm:px-3.5 sm:py-2"
           >
             <Search size={15} />
             <span className="hidden sm:inline text-white/80">Search…</span>
@@ -105,19 +116,19 @@ export default function CampusNav() {
           <Link
             to="/account"
             aria-label="Account"
-            className="rounded-full bg-white p-2.5 text-navy-950"
+            className="rounded-full bg-white p-2 text-navy-950 sm:p-2.5"
           >
-            <UserRound size={18} />
+            <UserRound size={17} />
           </Link>
           <button
             ref={trigger}
-            className="cursor-pointer rounded-full p-2.5 hover:bg-white/20"
+            className="cursor-pointer rounded-full p-2 hover:bg-white/20 sm:p-2.5"
             aria-label="Campus menu"
             aria-expanded={open}
             aria-controls="campus-menu"
             onClick={() => setOpen(!open)}
           >
-            {open ? <X size={20} /> : <Menu size={20} />}
+            {open ? <X size={19} /> : <Menu size={19} />}
           </button>
         </div>
       </div>
@@ -133,7 +144,7 @@ export default function CampusNav() {
             to={path}
             className={
               'block rounded-xl px-4 py-3 hover:bg-white/15 aria-[current=page]:bg-white/20 ' +
-              (i < primary.length ? 'md:hidden' : '')
+              (i < primary.length ? 'lg:hidden' : '')
             }
           >
             {label}
@@ -153,6 +164,32 @@ export default function CampusNav() {
         )}
       </nav>
       <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+
+      {/* Mobile bottom navigation bar — reuses primary destinations with safe-area padding */}
+      <nav
+        aria-label="Mobile quick navigation"
+        className="fixed inset-x-3 bottom-2.5 z-30 md:hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+      >
+        <div className="glass-nav grid grid-cols-5 items-center rounded-2xl p-1 text-white">
+          {[
+            { to: '/dashboard', label: 'Home', Icon: Home },
+            { to: '/calendar', label: 'Calendar', Icon: CalendarDays },
+            { to: '/schedules', label: 'Timetable', Icon: CalendarClock },
+            { to: '/clubs', label: 'Clubs', Icon: Landmark },
+            { to: '/study-groups', label: 'Groups', Icon: Users },
+          ].map(({ to, label, Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-semibold text-white/80 transition hover:bg-white/15 hover:text-white aria-[current=page]:bg-white/25 aria-[current=page]:text-white"
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
+        </div>
+      </nav>
     </header>
   )
 }

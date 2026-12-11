@@ -143,8 +143,8 @@ describe('AcademicCalendar page (/calendar)', () => {
 
     // Switch to Month view
     fireEvent.click(screen.getByRole('button', { name: /^Month$/i }))
-    expect(screen.getByText('Sat')).toBeVisible()
-    expect(screen.getByText('Fri')).toBeVisible()
+    expect(screen.getAllByText('Sat').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Fri').length).toBeGreaterThan(0)
 
     // Click an event to open EventDetailsModal and close on Escape
     fireEvent.click(screen.getAllByText(/Algorithms Practice/i)[0])

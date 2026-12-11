@@ -102,7 +102,7 @@ export default function CalendarToolbar({
               onChange={(e) => {
                 if (e.target.value) onAnchorDateChange(e.target.value)
               }}
-              className="rounded-full border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs font-medium text-slate-700 focus:border-brand-500 focus:bg-white focus:outline-none"
+              className="min-h-[40px] sm:min-h-0 rounded-full border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-base sm:text-xs font-medium text-slate-700 focus:border-brand-500 focus:bg-white focus:outline-none"
             />
           </label>
         </div>
@@ -111,7 +111,7 @@ export default function CalendarToolbar({
         <div
           role="group"
           aria-label="Calendar view"
-          className="inline-flex self-start rounded-full border border-slate-200 bg-slate-100/80 p-1"
+          className="grid w-full grid-cols-4 rounded-full border border-slate-200 bg-slate-100/80 p-1 sm:inline-flex sm:w-auto sm:self-start"
         >
           {VIEWS.map((v) => {
             const active = view === v.id
@@ -121,7 +121,7 @@ export default function CalendarToolbar({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onViewChange(v.id)}
-                className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`min-h-[38px] sm:min-h-0 cursor-pointer rounded-full px-2.5 py-1.5 text-xs font-semibold transition sm:px-3.5 ${
                   active
                     ? 'bg-navy-950 text-white shadow-xs'
                     : 'text-slate-600 hover:text-navy-950'

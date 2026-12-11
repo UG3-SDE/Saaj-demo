@@ -173,7 +173,7 @@ export default function NotificationsBell() {
         }}
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
         aria-expanded={open}
-        className="relative cursor-pointer rounded-full p-2.5 text-white transition hover:bg-white/20"
+        className="relative cursor-pointer rounded-full p-2 text-white transition hover:bg-white/20 sm:p-2.5"
       >
         <Bell size={18} />
         {unreadCount > 0 && (
@@ -187,7 +187,7 @@ export default function NotificationsBell() {
         <div
           role="region"
           aria-label="Campus notifications"
-          className="glass-modal-light absolute right-0 top-full mt-2 w-80 overflow-hidden rounded-3xl text-slate-900 sm:w-96"
+          className="glass-modal-light fixed inset-x-3 top-18 z-40 max-h-[75dvh] overflow-y-auto rounded-3xl text-slate-900 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
             <h2 className="text-sm font-bold text-navy-900">Notifications</h2>

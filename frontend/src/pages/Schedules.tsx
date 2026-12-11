@@ -126,6 +126,7 @@ export default function Schedules() {
     setResultsTruncated(false)
   }, [userId])
 
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const today = useMemo(() => getTodayAcademicDay(), [])
 
   // Debounce search input
@@ -727,7 +728,7 @@ export default function Schedules() {
   if (!meta) return <Loading label="Loading lecture timetable…" />
 
   return (
-    <div>
+    <div className="min-w-0">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div>
@@ -792,12 +793,12 @@ export default function Schedules() {
       </div>
 
       {/* Mode tabs */}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 text-sm font-medium">
-        <div className="flex">
+      <div className="mt-6 flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 text-sm font-medium">
+        <div className="flex min-w-0 max-w-full overflow-x-auto">
           <button
             type="button"
             onClick={() => setTab('browse')}
-            className={`cursor-pointer border-b-2 px-4 py-2 transition ${
+            className={`shrink-0 whitespace-nowrap cursor-pointer border-b-2 px-3 py-2 text-xs sm:px-4 sm:text-sm transition ${
               tab === 'browse'
                 ? 'border-brand-600 text-brand-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -808,7 +809,7 @@ export default function Schedules() {
           <button
             type="button"
             onClick={() => setTab('mine')}
-            className={`cursor-pointer border-b-2 px-4 py-2 transition ${
+            className={`shrink-0 whitespace-nowrap cursor-pointer border-b-2 px-3 py-2 text-xs sm:px-4 sm:text-sm transition ${
               tab === 'mine'
                 ? 'border-brand-600 text-brand-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -819,7 +820,7 @@ export default function Schedules() {
           <button
             type="button"
             onClick={() => setTab('rooms')}
-            className={`cursor-pointer border-b-2 px-4 py-2 transition ${
+            className={`shrink-0 whitespace-nowrap cursor-pointer border-b-2 px-3 py-2 text-xs sm:px-4 sm:text-sm transition ${
               tab === 'rooms'
                 ? 'border-brand-600 text-brand-600'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -868,10 +869,39 @@ export default function Schedules() {
         />
       ) : (
         <>
-          {/* Filter panel */}
+          {/* Mobile-only collapsible filter trigger */}
+          <div className="mt-4 flex items-center justify-between sm:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              aria-expanded={mobileFiltersOpen}
+              className="glass-surface-subtle inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-navy-950"
+            >
+              <Search size={14} aria-hidden="true" />
+              {mobileFiltersOpen ? 'Hide filters' : 'Filters & search'}
+              {[department, level, major, day, searchInput.trim()].filter(Boolean).length > 0 && (
+                <span className="rounded-full bg-navy-950 px-2 py-0.5 text-[10px] font-bold text-white">
+                  {[department, level, major, day, searchInput.trim()].filter(Boolean).length}
+                </span>
+              )}
+            </button>
+            {(department || level || major || day || searchInput.trim()) && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="cursor-pointer text-xs font-semibold text-brand-700 hover:underline"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          {/* Filter panel (always visible on sm+; toggleable on narrow phones) */}
           <section
             aria-label="Timetable filters"
-            className="glass-surface-subtle mt-4 rounded-2xl p-4"
+            className={`glass-surface-subtle mt-3 rounded-2xl p-4 sm:mt-4 ${
+              mobileFiltersOpen ? 'block' : 'hidden sm:block'
+            }`}
           >
         <form
           role="search"

@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { listClubs, type Club } from '../lib/clubs'
+import { useBodyScrollLock } from '../lib/useBodyScrollLock'
 import { fetchSchedules, type LectureSession } from '../lib/schedules'
 import { searchStudyGroups, type StudyGroup } from '../lib/studyGroups'
 
@@ -75,6 +76,7 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
+  useBodyScrollLock(open)
 
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')

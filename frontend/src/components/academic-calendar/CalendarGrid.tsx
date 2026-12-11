@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AlertTriangle, BookOpen, Clock, MapPin, Sparkles, Users } from 'lucide-react'
 import {
   baghdadIsoToMs,
@@ -154,6 +155,7 @@ export default function CalendarGrid({
   onPlanGap,
 }: CalendarGridProps) {
   const holidaySet = new Set(holidays)
+  const [mobileMonthDay, setMobileMonthDay] = useState(anchorDateIso)
 
   if (view === 'day') {
     const dayEvents = filterEventsForDate(events, anchorDateIso)
@@ -340,94 +342,189 @@ export default function CalendarGrid({
     )
   }
 
-  // Month view (Saturday-aligned)
+  // Month view (Saturday-aligned): compact interactive dot grid on mobile + detailed 7-col grid on md+
   const month = getMonthGridDays(anchorDateIso)
   const weekdayHeaders = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+  const activeMobileDay = month.days.includes(mobileMonthDay) ? mobileMonthDay : anchorDateIso
+  const mobileDayEvents = filterEventsForDate(events, activeMobileDay)
 
   return (
-    <div className="glass-surface overflow-x-auto rounded-2xl">
-      <div className="min-w-[640px]">
-        <div className="grid grid-cols-7 border-b border-slate-200/70 bg-white/40">
-          {weekdayHeaders.map((wd) => (
-            <div
-              key={wd}
-              className="px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500"
-            >
-              {wd}
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
-          {month.days.map((dateIso) => {
-            const dMonth = Number(dateIso.slice(5, 7)) - 1
-            const inCurrentMonth = dMonth === month.monthIndex
-            const dayNum = Number(dateIso.slice(8, 10))
-            const isToday = dateIso === todayIso
-            const isHoliday = holidaySet.has(dateIso)
-            const dayEvents = filterEventsForDate(events, dateIso)
+    <>
+      {/* Compact mobile Month view (zero horizontal scrolling on phones) */}
+      <div className="space-y-3 md:hidden">
+        <div className="glass-surface overflow-hidden rounded-2xl p-3">
+          <div className="grid grid-cols-7 text-center">
+            {weekdayHeaders.map((wd) => (
+              <div key={wd} className="py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                {wd}
+              </div>
+            ))}
+          </div>
+          <div className="mt-1 grid grid-cols-7 gap-1">
+            {month.days.map((dateIso) => {
+              const dMonth = Number(dateIso.slice(5, 7)) - 1
+              const inCurrentMonth = dMonth === month.monthIndex
+              const dayNum = Number(dateIso.slice(8, 10))
+              const isToday = dateIso === todayIso
+              const isSelected = dateIso === activeMobileDay
+              const dayEvents = filterEventsForDate(events, dateIso)
+              const hasLecture = dayEvents.some((e) => e.category === 'lecture')
+              const hasGroup = dayEvents.some((e) => e.category === 'study-group')
 
-            return (
-              <div
-                key={dateIso}
-                className={`min-h-[110px] p-2 ${
-                  inCurrentMonth ? 'bg-white' : 'bg-slate-50/70 text-slate-400'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <button
-                    type="button"
-                    onClick={() => onSelectDay(dateIso)}
-                    className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold ${
-                      isToday
-                        ? 'bg-navy-950 text-white'
+              return (
+                <button
+                  key={dateIso}
+                  type="button"
+                  onClick={() => setMobileMonthDay(dateIso)}
+                  className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center rounded-xl text-xs font-semibold transition ${
+                    isSelected
+                      ? 'bg-navy-950 text-white shadow-xs'
+                      : isToday
+                        ? 'bg-brand-100 text-brand-900'
                         : inCurrentMonth
-                          ? 'text-navy-950 hover:bg-slate-100'
-                          : 'text-slate-400 hover:bg-slate-100'
-                    }`}
-                  >
-                    {dayNum}
-                  </button>
-                  {isHoliday && (
-                    <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] font-bold text-sky-900">
-                      Holiday
-                    </span>
-                  )}
-                </div>
-
-                <div className="mt-1.5 space-y-1">
-                  {dayEvents.slice(0, 3).map((ev) => {
-                    const isLecture = ev.category === 'lecture'
-                    return (
-                      <button
-                        key={ev.id}
-                        type="button"
-                        onClick={() => onSelectEvent(ev)}
-                        className={`block w-full cursor-pointer truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition ${
-                          isLecture
-                            ? 'bg-sky-100/80 text-sky-950 hover:bg-sky-200/80'
-                            : 'bg-violet-100/80 text-violet-950 hover:bg-violet-200/80'
+                          ? 'text-navy-950 hover:bg-white/70'
+                          : 'text-slate-400'
+                  }`}
+                >
+                  <span>{dayNum}</span>
+                  <span className="mt-0.5 flex h-1.5 items-center gap-0.5" aria-hidden="true">
+                    {hasLecture && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isSelected ? 'bg-sky-300' : 'bg-sky-600'
                         }`}
-                      >
-                        <span className="font-mono text-[10px]">{ev.startTime}</span>{' '}
-                        {isLecture ? ev.moduleCode || ev.title : ev.title}
-                      </button>
-                    )
-                  })}
-                  {dayEvents.length > 3 && (
+                      />
+                    )}
+                    {hasGroup && (
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isSelected ? 'bg-violet-300' : 'bg-violet-600'
+                        }`}
+                      />
+                    )}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Selected-day agenda list under compact mobile month grid */}
+        <div className="glass-surface rounded-2xl p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-navy-950">
+              {formatBaghdadLongDate(activeMobileDay)}
+            </h3>
+            <button
+              type="button"
+              onClick={() => onSelectDay(activeMobileDay)}
+              className="cursor-pointer text-xs font-semibold text-brand-700 hover:underline"
+            >
+              Day view →
+            </button>
+          </div>
+          {mobileDayEvents.length === 0 ? (
+            <p className="mt-2 text-xs text-slate-500">No activities scheduled on this date.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {mobileDayEvents.map((ev) => (
+                <EventCardButton
+                  key={ev.id}
+                  event={ev}
+                  conflict={conflicts.get(ev.id)}
+                  onSelect={() => onSelectEvent(ev)}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Desktop & tablet detailed Month grid */}
+      <div className="glass-surface hidden overflow-x-auto rounded-2xl md:block">
+        <div className="min-w-[640px]">
+          <div className="grid grid-cols-7 border-b border-slate-200/70 bg-white/40">
+            {weekdayHeaders.map((wd) => (
+              <div
+                key={wd}
+                className="px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500"
+              >
+                {wd}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
+            {month.days.map((dateIso) => {
+              const dMonth = Number(dateIso.slice(5, 7)) - 1
+              const inCurrentMonth = dMonth === month.monthIndex
+              const dayNum = Number(dateIso.slice(8, 10))
+              const isToday = dateIso === todayIso
+              const isHoliday = holidaySet.has(dateIso)
+              const dayEvents = filterEventsForDate(events, dateIso)
+
+              return (
+                <div
+                  key={dateIso}
+                  className={`min-h-[110px] p-2 ${
+                    inCurrentMonth ? 'bg-white' : 'bg-slate-50/70 text-slate-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
                     <button
                       type="button"
                       onClick={() => onSelectDay(dateIso)}
-                      className="block w-full cursor-pointer text-left text-[10px] font-semibold text-brand-700 hover:underline"
+                      className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold ${
+                        isToday
+                          ? 'bg-navy-950 text-white'
+                          : inCurrentMonth
+                            ? 'text-navy-950 hover:bg-slate-100'
+                            : 'text-slate-400 hover:bg-slate-100'
+                      }`}
                     >
-                      +{dayEvents.length - 3} more
+                      {dayNum}
                     </button>
-                  )}
+                    {isHoliday && (
+                      <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] font-bold text-sky-900">
+                        Holiday
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-1.5 space-y-1">
+                    {dayEvents.slice(0, 3).map((ev) => {
+                      const isLecture = ev.category === 'lecture'
+                      return (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() => onSelectEvent(ev)}
+                          className={`block w-full cursor-pointer truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition ${
+                            isLecture
+                              ? 'bg-sky-100/80 text-sky-950 hover:bg-sky-200/80'
+                              : 'bg-violet-100/80 text-violet-950 hover:bg-violet-200/80'
+                          }`}
+                        >
+                          <span className="font-mono text-[10px]">{ev.startTime}</span>{' '}
+                          {isLecture ? ev.moduleCode || ev.title : ev.title}
+                        </button>
+                      )
+                    })}
+                    {dayEvents.length > 3 && (
+                      <button
+                        type="button"
+                        onClick={() => onSelectDay(dateIso)}
+                        className="block w-full cursor-pointer text-left text-[10px] font-semibold text-brand-700 hover:underline"
+                      >
+                        +{dayEvents.length - 3} more
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }
