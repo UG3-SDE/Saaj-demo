@@ -16,6 +16,9 @@ export interface FreeRoomsResponse {
   day: AcademicDay
   time: string
   termLabel: string
+  todayDate?: string
+  inActiveTerm?: boolean
+  holidayToday?: boolean
   freeCount: number
   occupiedCount: number
   buildings: string[]

@@ -136,6 +136,29 @@ export async function listStudyGroups(signal?: AbortSignal): Promise<StudyGroup[
   return items.map(mapGroupDto)
 }
 
+/** Fetches only study groups joined or organized by the authenticated student. */
+export async function listMyStudyGroups(signal?: AbortSignal): Promise<StudyGroup[]> {
+  const items = await collectPages<GroupViewDto>('/api/study-groups?scope=mine&size=100', { signal })
+  return items.map(mapGroupDto)
+}
+
+/** Bounded single-page server-side search for study groups (used by Quick Search). */
+export async function searchStudyGroups(
+  search: string,
+  limit = 8,
+  signal?: AbortSignal,
+): Promise<StudyGroup[]> {
+  const params = new URLSearchParams({
+    search: search.trim(),
+    size: String(Math.max(1, Math.min(limit, 50))),
+    page: '0',
+  })
+  const page = await apiRequest<{ items: GroupViewDto[] }>(`/api/study-groups?${params.toString()}`, {
+    signal,
+  })
+  return (page.items ?? []).map(mapGroupDto)
+}
+
 export async function getStudyGroup(id: string, signal?: AbortSignal): Promise<StudyGroup | null> {
   if (!/^[1-9]\d{0,18}$/.test(id)) return null
   try {

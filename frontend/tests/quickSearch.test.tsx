@@ -6,7 +6,7 @@ import CampusNav from '../src/components/CampusNav'
 const mocks = vi.hoisted(() => ({
   fetchSchedules: vi.fn(),
   listClubs: vi.fn(),
-  listStudyGroups: vi.fn(),
+  searchStudyGroups: vi.fn(),
 }))
 
 vi.mock('../src/lib/auth', () => ({
@@ -30,13 +30,13 @@ vi.mock('../src/lib/clubs', async (original) => ({
 
 vi.mock('../src/lib/studyGroups', async (original) => ({
   ...(await original<typeof import('../src/lib/studyGroups')>()),
-  listStudyGroups: mocks.listStudyGroups,
+  searchStudyGroups: mocks.searchStudyGroups,
 }))
 
 beforeEach(() => {
   mocks.fetchSchedules.mockReset()
   mocks.listClubs.mockReset()
-  mocks.listStudyGroups.mockReset()
+  mocks.searchStudyGroups.mockReset()
 
   mocks.fetchSchedules.mockResolvedValue({
     items: [
@@ -72,7 +72,7 @@ beforeEach(() => {
       archived_at: null,
     },
   ])
-  mocks.listStudyGroups.mockResolvedValue([
+  mocks.searchStudyGroups.mockResolvedValue([
     {
       id: '20',
       title: 'Algorithms Prep',

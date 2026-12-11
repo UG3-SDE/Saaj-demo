@@ -188,6 +188,16 @@ describe('adaptStudyGroupsToEvents', () => {
     expect(events[0].durationCertainty).toBe('unknown')
     expect(events[0].status).toBe('upcoming')
     expect(events[1].status).toBe('cancelled')
+
+    // 2 hours after start on the same day -> still 'in-progress' (never fabricated as verified completed)
+    const twoHoursLaterSameDay = baghdadIsoToMs('2026-12-11', '17:00')
+    const sameDayEvents = adaptStudyGroupsToEvents([fridayJoined], twoHoursLaterSameDay)
+    expect(sameDayEvents[0].status).toBe('in-progress')
+
+    // Next calendar day -> 'completed'
+    const nextDay = baghdadIsoToMs('2026-12-12', '08:00')
+    const nextDayEvents = adaptStudyGroupsToEvents([fridayJoined], nextDay)
+    expect(nextDayEvents[0].status).toBe('completed')
   })
 })
 

@@ -121,6 +121,9 @@ public class ScheduleReads {
             String day,
             String time,
             String termLabel,
+            String todayDate,
+            boolean inActiveTerm,
+            boolean holidayToday,
             int freeCount,
             int occupiedCount,
             List<String> buildings,
@@ -502,10 +505,19 @@ public class ScheduleReads {
 
         List<String> sortedBuildings = buildingSet.stream().sorted().toList();
         TermConfig term = loadActiveTerm();
+        LocalDate todayBaghdad = nowBaghdad.toLocalDate();
+        String todayIso = todayBaghdad.toString();
+        boolean holidayToday = term.holidays() != null && term.holidays().contains(todayIso);
+        boolean inActiveTerm = !term.datesConfigured()
+                || ((term.startsOn() == null || todayIso.compareTo(term.startsOn()) >= 0)
+                    && (term.endsOn() == null || todayIso.compareTo(term.endsOn()) <= 0));
         return new FreeRoomsResponse(
                 canonicalDay,
                 queryTime.format(HH_MM),
                 term.label(),
+                todayIso,
+                inActiveTerm,
+                holidayToday,
                 freeCount,
                 occupiedCount,
                 sortedBuildings,

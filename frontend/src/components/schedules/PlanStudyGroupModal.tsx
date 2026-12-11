@@ -365,6 +365,13 @@ export default function PlanStudyGroupModal({
       return
     }
 
+    const meetingIso = baghdadInputToIso(parsed.data.meetingAt)
+    const meetingMs = Date.parse(meetingIso)
+    if (Number.isNaN(meetingMs) || meetingMs <= Date.now()) {
+      setErrors({ meetingAt: 'Please choose a future meeting date and time.' })
+      return
+    }
+
     setErrors({})
     setFormError('')
     setBusy(true)
@@ -374,7 +381,7 @@ export default function PlanStudyGroupModal({
         title: parsed.data.title,
         topic: parsed.data.topic,
         description: parsed.data.description,
-        meetingAt: baghdadInputToIso(parsed.data.meetingAt),
+        meetingAt: meetingIso,
         location: parsed.data.location,
         capacity: parsed.data.capacity,
         clubId: null,

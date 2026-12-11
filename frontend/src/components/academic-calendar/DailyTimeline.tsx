@@ -9,6 +9,7 @@ import {
   Users,
 } from 'lucide-react'
 import {
+  baghdadIsoToMs,
   buildDailyTimelineGaps,
   type AcademicEvent,
   type EventConflictInfo,
@@ -18,6 +19,8 @@ import {
 interface DailyTimelineProps {
   events: AcademicEvent[]
   conflicts: Map<string, EventConflictInfo>
+  nowMs?: number
+  incompleteData?: boolean
   onSelectEvent: (event: AcademicEvent) => void
   onPlanGap?: (gap: TimelineGap) => void
   canOpenPlanner?: boolean
@@ -35,6 +38,8 @@ function formatDurationMinutes(minutes: number): string {
 export default function DailyTimeline({
   events,
   conflicts,
+  nowMs = Date.now(),
+  incompleteData = false,
   onSelectEvent,
   onPlanGap,
   canOpenPlanner = false,
@@ -111,7 +116,9 @@ export default function DailyTimeline({
                   )}
                   {isInProgress && (
                     <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      In progress
+                      {!isLecture && event.durationCertainty === 'unknown'
+                        ? 'Started · end unknown'
+                        : 'In progress'}
                     </span>
                   )}
                   {isCompleted && (
@@ -164,55 +171,87 @@ export default function DailyTimeline({
               </div>
             </button>
 
-            {gapAfter && (
-              <div className="flex flex-col gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-emerald-950">
-                    {gapAfter.startTime}–{gapAfter.endTime} ·{' '}
-                    {formatDurationMinutes(gapAfter.durationMinutes)} timetable gap
-                  </p>
-                  <p className="mt-0.5 text-xs text-emerald-800/90">
-                    Between {gapAfter.beforeTitle} and {gapAfter.afterTitle}.
-                    {gapAfter.hasUnknownDurationNeighbor
-                      ? ' Estimated only — preceding study group has no specified end time.'
-                      : ' Based on known timetable commitments.'}
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  {canOpenPlanner && onPlanGap ? (
-                    <button
-                      type="button"
-                      onClick={() => onPlanGap(gapAfter)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+            {gapAfter && (() => {
+              const gapStartMs = baghdadIsoToMs(gapAfter.dateIso, gapAfter.startTime)
+              const gapEndMs = baghdadIsoToMs(gapAfter.dateIso, gapAfter.endTime)
+              const isExpired = gapEndMs <= nowMs || gapStartMs <= nowMs
+              const disablePlan = isExpired || incompleteData
+
+              return (
+                <div
+                  className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
+                    isExpired
+                      ? 'border-slate-200 bg-slate-50/70 opacity-75'
+                      : 'border-emerald-200/80 bg-emerald-50/50'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p
+                      className={`text-xs font-semibold ${
+                        isExpired ? 'text-slate-600' : 'text-emerald-950'
+                      }`}
                     >
-                      <Sparkles size={12} />
-                      Plan study group
-                    </button>
-                  ) : (
+                      {gapAfter.startTime}–{gapAfter.endTime} ·{' '}
+                      {formatDurationMinutes(gapAfter.durationMinutes)} timetable gap
+                      {isExpired ? ' (passed)' : ''}
+                    </p>
+                    <p
+                      className={`mt-0.5 text-xs ${
+                        isExpired ? 'text-slate-500' : 'text-emerald-800/90'
+                      }`}
+                    >
+                      Between {gapAfter.beforeTitle} and {gapAfter.afterTitle}.
+                      {incompleteData
+                        ? ' Incomplete schedule data — resolve missing/ambiguous sources before relying on this gap.'
+                        : gapAfter.hasUnknownDurationNeighbor
+                          ? ' Estimated only — preceding study group has no specified end time.'
+                          : ' Based on known timetable commitments.'}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {canOpenPlanner && onPlanGap ? (
+                      <button
+                        type="button"
+                        disabled={disablePlan}
+                        title={
+                          isExpired
+                            ? 'This timetable gap has already started or passed.'
+                            : incompleteData
+                              ? 'Schedule data is incomplete.'
+                              : 'Plan a study group in this gap'
+                        }
+                        onClick={() => onPlanGap(gapAfter)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+                      >
+                        <Sparkles size={12} />
+                        {isExpired ? 'Gap passed' : 'Plan study group'}
+                      </button>
+                    ) : !disablePlan ? (
+                      <Link
+                        to="/study-groups/create"
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      >
+                        <Sparkles size={12} />
+                        Plan study group
+                      </Link>
+                    ) : null}
                     <Link
-                      to={`/study-groups/create`}
-                      className="inline-flex items-center gap-1 rounded-full bg-emerald-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+                      to="/study-groups"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
                     >
-                      <Sparkles size={12} />
-                      Plan study group
+                      Explore groups
                     </Link>
-                  )}
-                  <Link
-                    to="/study-groups"
-                    className="inline-flex items-center gap-1 rounded-full border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
-                  >
-                    Explore groups
-                  </Link>
-                  <Link
-                    to="/calendar"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline"
-                  >
-                    <CalendarDays size={12} />
-                    Open Academic Calendar
-                  </Link>
+                    <Link
+                      to="/calendar"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-900 hover:underline"
+                    >
+                      <CalendarDays size={12} />
+                      Open Academic Calendar
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
           </div>
         )
       })}

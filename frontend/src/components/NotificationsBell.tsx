@@ -49,20 +49,33 @@ export default function NotificationsBell() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const containerRef = useRef<HTMLDivElement>(null)
+  const genRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
 
-  // Reset seen state on account switch
+  // Reset seen state & cancel in-flight requests immediately on account switch
   useEffect(() => {
+    genRef.current += 1
+    abortRef.current?.abort()
+    abortRef.current = null
     setSeenIds(loadSeenIds(userId))
     setItems([])
     setError('')
+    setLoading(false)
   }, [userId])
 
   const loadNotifications = useCallback(async () => {
     if (!userId) return
+    genRef.current += 1
+    const gen = genRef.current
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
     setLoading(true)
     setError('')
     try {
-      const overview = await fetchStudentDashboard(8)
+      const overview = await fetchStudentDashboard(8, controller.signal)
+      if (controller.signal.aborted || gen !== genRef.current) return
       const list: NotificationItem[] = []
 
       for (const ann of overview.announcements) {
@@ -91,16 +104,26 @@ export default function NotificationsBell() {
       }
 
       list.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
-      setItems(list.slice(0, 12))
-    } catch {
-      setError('Could not load notifications right now.')
+      if (!controller.signal.aborted && gen === genRef.current) {
+        setItems(list.slice(0, 12))
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (!controller.signal.aborted && gen === genRef.current) {
+        setError('Could not load notifications right now.')
+      }
     } finally {
-      setLoading(false)
+      if (!controller.signal.aborted && gen === genRef.current) {
+        setLoading(false)
+      }
     }
   }, [userId])
 
   useEffect(() => {
     loadNotifications()
+    return () => {
+      abortRef.current?.abort()
+    }
   }, [loadNotifications])
 
   // Close popover on outside click or Escape
@@ -247,6 +270,9 @@ export default function NotificationsBell() {
                 })}
               </ul>
             )}
+          </div>
+          <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2 text-[11px] text-slate-500">
+            Activity feed · read status is saved on this browser only (not real-time push).
           </div>
         </div>
       )}

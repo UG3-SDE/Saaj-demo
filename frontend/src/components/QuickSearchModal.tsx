@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { listClubs, type Club } from '../lib/clubs'
 import { fetchSchedules, type LectureSession } from '../lib/schedules'
-import { listStudyGroups, type StudyGroup } from '../lib/studyGroups'
+import { searchStudyGroups, type StudyGroup } from '../lib/studyGroups'
 
 interface QuickSearchModalProps {
   open: boolean
@@ -108,52 +108,59 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
     return () => window.clearTimeout(timer)
   }, [query])
 
-  // Load clubs and study groups once per modal open
+  // Load active clubs once per modal open; study groups and lectures use bounded server-side queries
   useEffect(() => {
     if (!open) return
-    let active = true
-    Promise.allSettled([listClubs(), listStudyGroups()]).then(([clubsRes, groupsRes]) => {
-      if (!active) return
-      const failed: string[] = []
-      if (clubsRes.status === 'fulfilled') {
-        setClubs(clubsRes.value.filter((c) => !c.archived_at))
-      } else {
-        setClubs([])
-        failed.push('clubs')
-      }
-      if (groupsRes.status === 'fulfilled') {
-        setGroups(groupsRes.value.filter((g) => g.status === 'scheduled'))
-      } else {
-        setGroups([])
-        failed.push('study groups')
-      }
-      if (failed.length > 0) {
-        setWarning(`Some results (${failed.join(' and ')}) could not be loaded.`)
-      }
-    })
+    const controller = new AbortController()
+    listClubs(controller.signal)
+      .then((list) => {
+        if (!controller.signal.aborted) {
+          setClubs(list.filter((c) => !c.archived_at))
+        }
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (!controller.signal.aborted) {
+          setClubs([])
+          setWarning('Some results (clubs) could not be loaded.')
+        }
+      })
     return () => {
-      active = false
+      controller.abort()
     }
   }, [open])
 
-  // Live search lecture timetable whenever debounced query has >= 2 chars
+  // Live bounded search for lectures & study groups whenever debounced query has >= 2 chars
   useEffect(() => {
     if (!open || debouncedQuery.length < 2) {
       setLectures([])
+      setGroups([])
       setLoadingLectures(false)
       return
     }
     const controller = new AbortController()
     setLoadingLectures(true)
-    fetchSchedules({ search: debouncedQuery, size: 8 }, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) setLectures(res.items)
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        if (!controller.signal.aborted) {
+    Promise.allSettled([
+      fetchSchedules({ search: debouncedQuery, size: 8 }, controller.signal),
+      searchStudyGroups(debouncedQuery, 8, controller.signal),
+    ])
+      .then(([lecRes, grpRes]) => {
+        if (controller.signal.aborted) return
+        const failed: string[] = []
+        if (lecRes.status === 'fulfilled') {
+          setLectures(lecRes.value.items)
+        } else {
           setLectures([])
-          setWarning('Lecture search is temporarily unavailable.')
+          failed.push('lectures')
+        }
+        if (grpRes.status === 'fulfilled') {
+          setGroups(grpRes.value.filter((g) => g.status === 'scheduled'))
+        } else {
+          setGroups([])
+          failed.push('study groups')
+        }
+        if (failed.length > 0) {
+          setWarning(`Some results (${failed.join(' and ')}) could not be loaded.`)
         }
       })
       .finally(() => {

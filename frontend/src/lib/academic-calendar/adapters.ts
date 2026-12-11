@@ -6,6 +6,7 @@ import type { AcademicEvent, AcademicEventStatus } from './types'
 function deriveTimeStatus(
   startMs: number,
   endMs: number | null,
+  eventDateIso: string,
   nowMs: number,
 ): AcademicEventStatus {
   if (endMs !== null) {
@@ -13,10 +14,12 @@ function deriveTimeStatus(
     if (nowMs >= startMs) return 'in-progress'
     return 'upcoming'
   }
-  // Unknown duration (study group): treat as upcoming until start time, completed once > 2h past start
+  // Unknown duration (study group): never fabricate a 1-hour completion on the same day.
+  // Keep status as 'in-progress' (started, end time unknown) on the meeting day, and only
+  // mark 'completed' once the meeting date has passed in Asia/Baghdad.
   if (nowMs < startMs) return 'upcoming'
-  if (nowMs < startMs + 60 * 60 * 1000) return 'in-progress'
-  return 'completed'
+  const todayIso = baghdadParts(nowMs).dateIso
+  return eventDateIso < todayIso ? 'completed' : 'in-progress'
 }
 
 /**
@@ -83,7 +86,7 @@ export function expandLecturesForRange(
         endMs,
         durationCertainty: 'confirmed',
         location: s.room ? `Room ${s.room}` : 'Room TBA',
-        status: deriveTimeStatus(startMs, endMs, nowMs),
+        status: deriveTimeStatus(startMs, endMs, cur, nowMs),
         href: `/schedules?${params.toString()}`,
         provisional: !datesConfigured,
         meta: {
@@ -141,7 +144,7 @@ export function adaptStudyGroupsToEvents(
       endMs: null,
       durationCertainty: 'unknown',
       location: g.location,
-      status: isCancelled ? 'cancelled' : deriveTimeStatus(startMs, null, nowMs),
+      status: isCancelled ? 'cancelled' : deriveTimeStatus(startMs, null, parts.dateIso, nowMs),
       href: `/study-groups/${g.id}`,
       provisional: false,
       meta: {

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   fetchScheduleMeta: vi.fn<() => Promise<ScheduleMeta>>(),
   fetchTimetablePreferences: vi.fn<() => Promise<TimetablePreferences>>(),
   fetchAllSchedules: vi.fn(),
-  listStudyGroups: vi.fn<() => Promise<StudyGroup[]>>(),
+  listMyStudyGroups: vi.fn<() => Promise<StudyGroup[]>>(),
 }))
 
 vi.mock('../src/lib/schedules', async (original) => {
@@ -27,7 +27,7 @@ vi.mock('../src/lib/studyGroups', async (original) => {
   const actual = await original<typeof import('../src/lib/studyGroups')>()
   return {
     ...actual,
-    listStudyGroups: mocks.listStudyGroups,
+    listMyStudyGroups: mocks.listMyStudyGroups,
   }
 })
 
@@ -122,7 +122,7 @@ beforeEach(() => {
     total: 2,
     truncated: false,
   })
-  mocks.listStudyGroups.mockResolvedValue([GROUP_SATURDAY])
+  mocks.listMyStudyGroups.mockResolvedValue([GROUP_SATURDAY])
 })
 
 describe('MyDay', () => {
@@ -173,7 +173,7 @@ describe('MyDay', () => {
       total: 3,
       truncated: false,
     })
-    mocks.listStudyGroups.mockResolvedValueOnce([])
+    mocks.listMyStudyGroups.mockResolvedValueOnce([])
 
     const nowMs = baghdadIsoToMs('2026-12-12', '08:00')
     render(
@@ -204,7 +204,7 @@ describe('MyDay', () => {
       pinnedSessionIds: [],
       outdated: false,
     })
-    mocks.listStudyGroups.mockResolvedValueOnce([fridayGroup])
+    mocks.listMyStudyGroups.mockResolvedValueOnce([fridayGroup])
 
     const thursdayEvening = baghdadIsoToMs('2026-12-10', '18:00')
     render(
@@ -233,7 +233,7 @@ describe('MyDay', () => {
       outdated: false,
     })
     mocks.fetchAllSchedules.mockResolvedValueOnce({ items: [], total: 0, truncated: false })
-    mocks.listStudyGroups.mockResolvedValueOnce([])
+    mocks.listMyStudyGroups.mockResolvedValueOnce([])
 
     rerender(
       <MemoryRouter>
@@ -245,5 +245,30 @@ describe('MyDay', () => {
       expect(screen.queryByText(/Networks Exam Prep/i)).toBeNull()
     })
     expect(await screen.findByText(/Choose your courses or timetable section/i)).toBeVisible()
+  })
+
+  it('disables Plan study group for expired timetable gaps', async () => {
+    // 11:00 is AFTER the 10:30 gap start (between 09:00-10:30 and 12:00-13:30)
+    const nowMs = baghdadIsoToMs('2026-12-12', '11:00')
+    render(
+      <MemoryRouter>
+        <MyDay userId="1" nowMs={nowMs} />
+      </MemoryRouter>,
+    )
+
+    const passedBtn = await screen.findByRole('button', { name: /Gap passed/i })
+    expect(passedBtn).toBeDisabled()
+  })
+
+  it('flags incomplete data instead of presenting estimated free gaps when lectures fail', async () => {
+    mocks.fetchAllSchedules.mockRejectedValueOnce(new Error('Timetable service offline'))
+    const nowMs = baghdadIsoToMs('2026-12-12', '08:00')
+    render(
+      <MemoryRouter>
+        <MyDay userId="1" nowMs={nowMs} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText(/Incomplete data/i)).toBeVisible()
   })
 })
