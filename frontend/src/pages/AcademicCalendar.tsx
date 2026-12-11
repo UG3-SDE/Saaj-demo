@@ -56,6 +56,14 @@ export default function AcademicCalendar() {
   const [plannerMeetingAt, setPlannerMeetingAt] = useState('')
   const [exportMessage, setExportMessage] = useState('')
 
+  // Clear modal/banner UI state immediately on account switch
+  useEffect(() => {
+    setSelectedEvent(null)
+    setPlannerOpen(false)
+    setPlannerMeetingAt('')
+    setExportMessage('')
+  }, [user?.id])
+
   const data = useAcademicCalendarData(user?.id || '')
 
   // Compute active date range for the selected calendar view

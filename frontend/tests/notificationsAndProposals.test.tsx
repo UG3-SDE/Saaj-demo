@@ -180,4 +180,16 @@ describe('ProposeClubModal (US-11)', () => {
     expect(screen.getByText('UKH Chess Society')).toBeVisible()
     expect(screen.getByText('PENDING')).toBeVisible()
   })
+
+  it('shows an error notice with Retry when loading proposal history fails', async () => {
+    mocks.listMyClubRequests.mockRejectedValueOnce(new Error('Proposals service offline'))
+    render(
+      <MemoryRouter>
+        <ProposeClubModal open={true} onClose={vi.fn()} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Proposals service offline')).toBeVisible()
+    expect(screen.getByRole('button', { name: /Try again/i })).toBeVisible()
+  })
 })

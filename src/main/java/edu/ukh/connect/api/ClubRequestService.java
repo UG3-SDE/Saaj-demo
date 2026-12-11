@@ -2,7 +2,6 @@ package edu.ukh.connect.api;
 
 import edu.ukh.connect.model.Club;
 import edu.ukh.connect.service.AdminService;
-import edu.ukh.connect.service.ClubService;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -56,13 +55,11 @@ public class ClubRequestService {
 
     private final JdbcTemplate sql;
     private final AdminService adminService;
-    private final ClubService clubService;
 
     /** Creates the service backed by database queries and existing club governance services. */
-    public ClubRequestService(JdbcTemplate sql, AdminService adminService, ClubService clubService) {
+    public ClubRequestService(JdbcTemplate sql, AdminService adminService) {
         this.sql = sql;
         this.adminService = adminService;
-        this.clubService = clubService;
     }
 
     /**
@@ -203,8 +200,12 @@ public class ClubRequestService {
         Integer isStudent = sql.queryForObject(
                 "select count(*) from students where user_id = ?", Integer.class, requesterId);
         if (isStudent != null && isStudent > 0) {
-            clubService.joinClub(created.getClubId(), requesterId);
-            adminService.assignClubLeader(adminId, created.getClubId(), requesterId);
+            // AdminService.assignClubLeader atomically validates student existence,
+            // enrolls the student in memberIds, and assigns them as club leader in one JPA save.
+            boolean assigned = adminService.assignClubLeader(adminId, created.getClubId(), requesterId);
+            if (!assigned) {
+                throw new IllegalStateException("Could not assign founding student as club leader.");
+            }
         }
 
         int updated = sql.update("""

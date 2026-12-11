@@ -134,7 +134,8 @@ class ClubRequestApiIntegrationTest extends DatabaseTest {
         assertNotNull(approved.get("createdClubId"));
         String newClubId = approved.get("createdClubId").asText();
 
-        // Verify the created club exists and student is now its leader
+        // Verify the created club exists and student is now its leader (with deliberately distinct IDs)
+        assertNotEquals(student.id(), newClubId, "Test must verify distinct studentId and clubId");
         JsonNode clubDetail = json.readTree(mvc.perform(get("/api/clubs/" + newClubId)
                         .session(student.session()))
                 .andExpect(status().isOk())
@@ -142,6 +143,17 @@ class ClubRequestApiIntegrationTest extends DatabaseTest {
         assertEquals(clubName, clubDetail.get("name").asText());
         assertTrue(clubDetail.get("member").asBoolean());
         assertTrue(clubDetail.get("leader").asBoolean());
+        assertEquals(1, clubDetail.get("memberCount").asInt());
+
+        // Verify approval created membership ONLY in the newly created club (zero unrelated memberships)
+        Integer studentClubCount = sql.queryForObject(
+                "select count(*) from club_memberships where student_id = ?",
+                Integer.class, Long.valueOf(student.id()));
+        assertEquals(1, studentClubCount, "Founding student should belong only to the newly created club");
+        Integer createdClubMemberCount = sql.queryForObject(
+                "select count(*) from club_memberships where club_id = ?",
+                Integer.class, Long.valueOf(newClubId));
+        assertEquals(1, createdClubMemberCount, "Created club should have only the founding student as member");
 
         // Second proposal rejected with required reason
         JsonNode second = json.readTree(mvc.perform(post("/api/club-requests")

@@ -135,6 +135,7 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
     if (!open || debouncedQuery.length < 2) {
       setLectures([])
       setGroups([])
+      setWarning('')
       setLoadingLectures(false)
       return
     }
@@ -161,6 +162,8 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
         }
         if (failed.length > 0) {
           setWarning(`Some results (${failed.join(' and ')}) could not be loaded.`)
+        } else {
+          setWarning('')
         }
       })
       .finally(() => {
