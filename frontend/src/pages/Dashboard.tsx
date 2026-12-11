@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loading } from '../components/ProtectedRoute'
-import TodaysLecturesCard from '../components/schedules/TodaysLecturesCard'
+import MyDay from '../components/academic-calendar/MyDay'
+import { formatTimeOfDayGreeting } from '../lib/academic-calendar'
 import { GroupJoinLeaveButton } from '../components/studyGroups'
 import { Notice } from '../components/ui'
 import { useAuth } from '../lib/auth'
@@ -55,6 +56,7 @@ export default function Dashboard() {
     )
     .sort((a, b) => Date.parse(a.meeting_at) - Date.parse(b.meeting_at))
   const date = new Intl.DateTimeFormat('en-GB', { timeZone: TIMEZONE, dateStyle: 'full' })
+  const greeting = formatTimeOfDayGreeting(now)
   const firstName = (profile?.display_name || user?.displayName)?.trim().split(/\s+/)[0]
 
   return (
@@ -64,8 +66,10 @@ export default function Dashboard() {
           Erbil · {date.format(now)}
         </p>
         <h1 className="my-4 text-4xl font-semibold tracking-[-.045em] sm:text-5xl lg:text-6xl">
-          Welcome back{firstName ? ', ' + firstName : ''}
+          {greeting}
+          {firstName ? ', ' + firstName : ''}
         </h1>
+        <p className="text-sm text-white/80">Here&apos;s your day at UKH.</p>
         <div className="mt-6 flex flex-wrap gap-2 text-sm font-semibold">
           <Link
             to="/study-groups/create"
@@ -103,7 +107,7 @@ export default function Dashboard() {
       ) : (
         <div className="grid items-start gap-5 lg:grid-cols-[1.25fr_1fr]">
           <div className="grid min-w-0 gap-5">
-            <TodaysLecturesCard userId={user?.id || ''} nowMs={now} />
+            <MyDay userId={user?.id || ''} nowMs={now} />
             <section className="board-panel">
               <div className="board-title">
                 <CalendarDays />

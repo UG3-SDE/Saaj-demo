@@ -1,0 +1,422 @@
+import { AlertTriangle, BookOpen, Clock, MapPin, Sparkles, Users } from 'lucide-react'
+import {
+  buildDailyTimelineGaps,
+  filterEventsForDate,
+  formatBaghdadLongDate,
+  formatShortDayHeader,
+  getMonthGridDays,
+  getWeekRangeSatToFri,
+  type AcademicEvent,
+  type EventConflictInfo,
+  type TimelineGap,
+} from '../../lib/academic-calendar'
+import { parseMinutes } from '../../lib/schedules'
+
+interface CalendarGridProps {
+  view: 'day' | 'week' | 'month'
+  anchorDateIso: string
+  todayIso: string
+  events: AcademicEvent[]
+  conflicts: Map<string, EventConflictInfo>
+  holidays: readonly string[]
+  onSelectEvent: (event: AcademicEvent) => void
+  onSelectDay: (dateIso: string) => void
+  onPlanGap?: (gap: TimelineGap) => void
+}
+
+interface OverlapCluster {
+  events: AcademicEvent[]
+}
+
+/**
+ * Groups events on the same day into overlap clusters so overlapping events render
+ * side-by-side instead of hiding behind each other.
+ */
+function clusterOverlappingEvents(dayEvents: readonly AcademicEvent[]): OverlapCluster[] {
+  const clusters: OverlapCluster[] = []
+  let current: AcademicEvent[] = []
+  let clusterEndMin = -1
+
+  for (const e of dayEvents) {
+    const start = parseMinutes(e.startTime) ?? 0
+    const end = e.endTime ? (parseMinutes(e.endTime) ?? start + 60) : start + 60
+    if (current.length === 0) {
+      current = [e]
+      clusterEndMin = end
+    } else if (start < clusterEndMin) {
+      current.push(e)
+      clusterEndMin = Math.max(clusterEndMin, end)
+    } else {
+      clusters.push({ events: current })
+      current = [e]
+      clusterEndMin = end
+    }
+  }
+  if (current.length > 0) clusters.push({ events: current })
+  return clusters
+}
+
+function EventCardButton({
+  event,
+  conflict,
+  compact = false,
+  onSelect,
+}: {
+  event: AcademicEvent
+  conflict?: EventConflictInfo
+  compact?: boolean
+  onSelect: () => void
+}) {
+  const isLecture = event.category === 'lecture'
+  const isCancelled = event.status === 'cancelled' || event.status === 'archived'
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={`group w-full cursor-pointer rounded-xl border text-left transition ${
+        compact ? 'p-2' : 'p-3'
+      } ${
+        isCancelled
+          ? 'border-rose-200 bg-rose-50/50 text-slate-600 opacity-75'
+          : isLecture
+            ? 'border-sky-200 bg-sky-50/70 hover:border-sky-300 hover:bg-sky-50'
+            : 'border-violet-200 bg-violet-50/70 hover:border-violet-300 hover:bg-violet-50'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+            isLecture ? 'bg-sky-100 text-sky-900' : 'bg-violet-100 text-violet-900'
+          }`}
+        >
+          {isLecture ? <BookOpen size={10} /> : <Users size={10} />}
+          {isLecture ? 'Lecture' : 'Study group'}
+        </span>
+        {conflict && (
+          <span
+            className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+              conflict.kind === 'confirmed'
+                ? 'bg-amber-100 text-amber-900'
+                : 'bg-slate-200 text-slate-700'
+            }`}
+            title={
+              conflict.kind === 'confirmed'
+                ? 'Confirmed scheduling conflict'
+                : 'Possible overlap (unknown study group duration)'
+            }
+          >
+            <AlertTriangle size={10} />
+            {conflict.kind === 'confirmed' ? 'Conflict' : 'Overlap?'}
+          </span>
+        )}
+      </div>
+
+      <p
+        className={`mt-1 font-semibold leading-snug text-navy-950 group-hover:text-brand-700 ${
+          compact ? 'line-clamp-2 text-xs' : 'text-sm'
+        } ${isCancelled ? 'line-through' : ''}`}
+      >
+        {event.moduleCode ? `${event.moduleCode} · ` : ''}
+        {event.title}
+      </p>
+
+      <div
+        className={`mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-slate-600 ${
+          compact ? 'text-[11px]' : 'text-xs'
+        }`}
+      >
+        <span className="inline-flex items-center gap-1 font-mono">
+          <Clock size={11} className="text-slate-400" />
+          {event.endTime ? `${event.startTime}–${event.endTime}` : `${event.startTime}`}
+        </span>
+        <span className="inline-flex min-w-0 items-center gap-1 truncate">
+          <MapPin size={11} className="shrink-0 text-slate-400" />
+          <span className="truncate">{event.location}</span>
+        </span>
+      </div>
+    </button>
+  )
+}
+
+export default function CalendarGrid({
+  view,
+  anchorDateIso,
+  todayIso,
+  events,
+  conflicts,
+  holidays,
+  onSelectEvent,
+  onSelectDay,
+  onPlanGap,
+}: CalendarGridProps) {
+  const holidaySet = new Set(holidays)
+
+  if (view === 'day') {
+    const dayEvents = filterEventsForDate(events, anchorDateIso)
+    const clusters = clusterOverlappingEvents(dayEvents)
+    const gaps = buildDailyTimelineGaps(dayEvents)
+    const isHoliday = holidaySet.has(anchorDateIso)
+
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="text-base font-semibold text-navy-950">
+              {formatBaghdadLongDate(anchorDateIso)}
+            </h3>
+            <p className="text-xs text-slate-500">
+              {dayEvents.length} {dayEvents.length === 1 ? 'activity' : 'activities'} · Asia/Baghdad
+            </p>
+          </div>
+          {isHoliday && (
+            <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-900">
+              University holiday
+            </span>
+          )}
+        </div>
+
+        {dayEvents.length === 0 ? (
+          <div className="py-10 text-center">
+            <p className="text-sm font-semibold text-navy-950">No activities scheduled this day</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {isHoliday
+                ? 'Regular lectures are paused for a verified university holiday.'
+                : 'Use the date controls to browse other days or open the Timetable.'}
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {clusters.map((cluster, idx) => (
+              <div
+                key={cluster.events.map((e) => e.id).join('-')}
+                className={
+                  cluster.events.length > 1
+                    ? 'grid gap-2.5 sm:grid-cols-2'
+                    : 'block'
+                }
+                aria-label={
+                  cluster.events.length > 1 ? `Overlapping events group ${idx + 1}` : undefined
+                }
+              >
+                {cluster.events.map((ev) => (
+                  <EventCardButton
+                    key={ev.id}
+                    event={ev}
+                    conflict={conflicts.get(ev.id)}
+                    onSelect={() => onSelectEvent(ev)}
+                  />
+                ))}
+              </div>
+            ))}
+
+            {gaps.length > 0 && onPlanGap && (
+              <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+                <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-500">
+                  Available timetable gaps
+                </p>
+                {gaps.map((gap) => (
+                  <div
+                    key={gap.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 text-xs"
+                  >
+                    <span className="font-medium text-emerald-950">
+                      {gap.startTime}–{gap.endTime} ({gap.durationMinutes} min between{' '}
+                      {gap.beforeTitle} and {gap.afterTitle})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onPlanGap(gap)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-900 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
+                    >
+                      <Sparkles size={11} />
+                      Plan study group
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  if (view === 'week') {
+    const week = getWeekRangeSatToFri(anchorDateIso)
+    return (
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+        <div className="grid min-w-[760px] grid-cols-7 divide-x divide-slate-200">
+          {week.days.map((dateIso, idx) => {
+            const hdr = formatShortDayHeader(dateIso)
+            const isToday = dateIso === todayIso
+            const isFriday = idx === 6
+            const isHoliday = holidaySet.has(dateIso)
+            const dayEvents = filterEventsForDate(events, dateIso)
+            const clusters = clusterOverlappingEvents(dayEvents)
+
+            return (
+              <div
+                key={dateIso}
+                className={`flex min-h-[340px] flex-col ${
+                  isFriday ? 'bg-slate-50/70' : 'bg-white'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectDay(dateIso)}
+                  className={`flex cursor-pointer items-center justify-between border-b border-slate-200 px-3 py-2.5 text-left transition hover:bg-slate-50 ${
+                    isToday ? 'bg-navy-950 text-white hover:bg-navy-900' : ''
+                  }`}
+                >
+                  <div>
+                    <span
+                      className={`block text-[10px] font-bold uppercase tracking-wider ${
+                        isToday ? 'text-sky-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {hdr.weekdayShort}
+                    </span>
+                    <span className="text-base font-semibold">{hdr.dayNum}</span>
+                  </div>
+                  {isHoliday && (
+                    <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[9px] font-bold text-sky-900">
+                      Holiday
+                    </span>
+                  )}
+                  {isFriday && !isHoliday && (
+                    <span
+                      className={`text-[10px] font-medium ${
+                        isToday ? 'text-slate-300' : 'text-slate-400'
+                      }`}
+                    >
+                      No lectures
+                    </span>
+                  )}
+                </button>
+
+                <div className="flex-1 space-y-2 p-2">
+                  {dayEvents.length === 0 ? (
+                    <p className="pt-4 text-center text-[11px] text-slate-400">—</p>
+                  ) : (
+                    clusters.map((cluster) => (
+                      <div
+                        key={cluster.events.map((e) => e.id).join('-')}
+                        className={
+                          cluster.events.length > 1
+                            ? 'grid grid-cols-1 gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/40 p-1'
+                            : 'block'
+                        }
+                      >
+                        {cluster.events.map((ev) => (
+                          <EventCardButton
+                            key={ev.id}
+                            event={ev}
+                            conflict={conflicts.get(ev.id)}
+                            compact
+                            onSelect={() => onSelectEvent(ev)}
+                          />
+                        ))}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+
+  // Month view (Saturday-aligned)
+  const month = getMonthGridDays(anchorDateIso)
+  const weekdayHeaders = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
+      <div className="min-w-[640px]">
+        <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50">
+          {weekdayHeaders.map((wd) => (
+            <div
+              key={wd}
+              className="px-3 py-2 text-center text-[11px] font-bold uppercase tracking-wider text-slate-500"
+            >
+              {wd}
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 divide-x divide-y divide-slate-200">
+          {month.days.map((dateIso) => {
+            const dMonth = Number(dateIso.slice(5, 7)) - 1
+            const inCurrentMonth = dMonth === month.monthIndex
+            const dayNum = Number(dateIso.slice(8, 10))
+            const isToday = dateIso === todayIso
+            const isHoliday = holidaySet.has(dateIso)
+            const dayEvents = filterEventsForDate(events, dateIso)
+
+            return (
+              <div
+                key={dateIso}
+                className={`min-h-[110px] p-2 ${
+                  inCurrentMonth ? 'bg-white' : 'bg-slate-50/70 text-slate-400'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectDay(dateIso)}
+                    className={`inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-xs font-semibold ${
+                      isToday
+                        ? 'bg-navy-950 text-white'
+                        : inCurrentMonth
+                          ? 'text-navy-950 hover:bg-slate-100'
+                          : 'text-slate-400 hover:bg-slate-100'
+                    }`}
+                  >
+                    {dayNum}
+                  </button>
+                  {isHoliday && (
+                    <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] font-bold text-sky-900">
+                      Holiday
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-1.5 space-y-1">
+                  {dayEvents.slice(0, 3).map((ev) => {
+                    const isLecture = ev.category === 'lecture'
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={() => onSelectEvent(ev)}
+                        className={`block w-full cursor-pointer truncate rounded px-1.5 py-0.5 text-left text-[11px] font-medium transition ${
+                          isLecture
+                            ? 'bg-sky-100/80 text-sky-950 hover:bg-sky-200/80'
+                            : 'bg-violet-100/80 text-violet-950 hover:bg-violet-200/80'
+                        }`}
+                      >
+                        <span className="font-mono text-[10px]">{ev.startTime}</span>{' '}
+                        {isLecture ? ev.moduleCode || ev.title : ev.title}
+                      </button>
+                    )
+                  })}
+                  {dayEvents.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectDay(dateIso)}
+                      className="block w-full cursor-pointer text-left text-[10px] font-semibold text-brand-700 hover:underline"
+                    >
+                      +{dayEvents.length - 3} more
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
