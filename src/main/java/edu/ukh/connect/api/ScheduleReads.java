@@ -96,9 +96,9 @@ public class ScheduleReads {
     }
 
     private final JdbcTemplate sql;
-    private final String configuredStartDate;
-    private final String configuredEndDate;
-    private final String configuredHolidays;
+    private final LocalDate configuredStartDate;
+    private final LocalDate configuredEndDate;
+    private final List<String> configuredHolidays;
 
     ScheduleReads(
             JdbcTemplate sql,
@@ -106,9 +106,14 @@ public class ScheduleReads {
             @Value("${ukh.timetable.term-end-date:}") String configuredEndDate,
             @Value("${ukh.timetable.holidays:}") String configuredHolidays) {
         this.sql = sql;
-        this.configuredStartDate = clean(configuredStartDate);
-        this.configuredEndDate = clean(configuredEndDate);
-        this.configuredHolidays = clean(configuredHolidays);
+        this.configuredStartDate = parseOptionalConfigDate("ukh.timetable.term-start-date", configuredStartDate);
+        this.configuredEndDate = parseOptionalConfigDate("ukh.timetable.term-end-date", configuredEndDate);
+        if (this.configuredStartDate != null && this.configuredEndDate != null
+                && this.configuredStartDate.isAfter(this.configuredEndDate)) {
+            throw new IllegalArgumentException(
+                    "Invalid semester configuration: ukh.timetable.term-start-date must not be after ukh.timetable.term-end-date.");
+        }
+        this.configuredHolidays = parseHolidayDates(configuredHolidays);
     }
 
     /**
@@ -326,63 +331,72 @@ public class ScheduleReads {
                 """, (rs, idx) -> {
             Date dbStart = rs.getDate("starts_on");
             Date dbEnd = rs.getDate("ends_on");
-            String start = resolveIsoDate(configuredStartDate, dbStart == null ? null : dbStart.toLocalDate());
-            String end = resolveIsoDate(configuredEndDate, dbEnd == null ? null : dbEnd.toLocalDate());
-            List<String> holidays = parseHolidayDates(configuredHolidays);
+            LocalDate start = configuredStartDate != null
+                    ? configuredStartDate
+                    : (dbStart == null ? null : dbStart.toLocalDate());
+            LocalDate end = configuredEndDate != null
+                    ? configuredEndDate
+                    : (dbEnd == null ? null : dbEnd.toLocalDate());
+            if (start != null && end != null && start.isAfter(end)) {
+                throw new IllegalArgumentException(
+                        "Invalid academic term date range: starts_on must not be after ends_on.");
+            }
             return new TermConfig(
                     rs.getString("term_code"),
                     rs.getString("term_label"),
                     rs.getString("academic_year"),
                     rs.getString("semester"),
                     rs.getString("timetable_version"),
-                    start,
-                    end,
-                    holidays,
+                    start == null ? null : start.toString(),
+                    end == null ? null : end.toString(),
+                    configuredHolidays,
                     start != null && end != null);
         });
 
         if (!terms.isEmpty()) {
             return terms.getFirst();
         }
-        String start = resolveIsoDate(configuredStartDate, null);
-        String end = resolveIsoDate(configuredEndDate, null);
         return new TermConfig(
                 "AY26-27-S1-V08",
                 "AY26-27 Semester I (V-08)",
                 "2026-2027",
                 "Semester I",
                 "V-08",
-                start,
-                end,
-                parseHolidayDates(configuredHolidays),
-                start != null && end != null);
+                configuredStartDate == null ? null : configuredStartDate.toString(),
+                configuredEndDate == null ? null : configuredEndDate.toString(),
+                configuredHolidays,
+                configuredStartDate != null && configuredEndDate != null);
     }
 
-    private static String resolveIsoDate(String configured, LocalDate fallback) {
-        if (!configured.isEmpty()) {
-            try {
-                return LocalDate.parse(configured).toString();
-            } catch (DateTimeParseException ignored) {
-                return fallback == null ? null : fallback.toString();
-            }
+    private static LocalDate parseOptionalConfigDate(String propertyName, String raw) {
+        String trimmed = clean(raw);
+        if (trimmed.isEmpty()) {
+            return null;
         }
-        return fallback == null ? null : fallback.toString();
+        try {
+            return LocalDate.parse(trimmed);
+        } catch (DateTimeParseException ex) {
+            throw new IllegalArgumentException(
+                    "Invalid ISO date for " + propertyName + ": '" + trimmed + "'. Expected YYYY-MM-DD.", ex);
+        }
     }
 
     private static List<String> parseHolidayDates(String raw) {
-        if (raw.isEmpty()) {
+        String cleaned = clean(raw);
+        if (cleaned.isEmpty()) {
             return List.of();
         }
         List<String> dates = new ArrayList<>();
-        for (String part : raw.split(",")) {
+        for (String part : cleaned.split(",")) {
             String trimmed = part.trim();
             if (trimmed.isEmpty()) {
                 continue;
             }
             try {
                 dates.add(LocalDate.parse(trimmed).toString());
-            } catch (DateTimeParseException ignored) {
-                // Skip malformed optional date entries cleanly
+            } catch (DateTimeParseException ex) {
+                throw new IllegalArgumentException(
+                        "Invalid ISO holiday date in ukh.timetable.holidays: '" + trimmed + "'. Expected YYYY-MM-DD.", ex);
             }
         }
         return List.copyOf(dates);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Clock, MapPin } from 'lucide-react'
+import { ArrowRight, AlertTriangle, Clock, MapPin } from 'lucide-react'
 import { Notice } from '../ui'
 import { extractErrorMessage } from '../../lib/api'
 import {
@@ -8,10 +8,12 @@ import {
   fetchAllSchedules,
   fetchScheduleMeta,
   fetchTimetablePreferences,
+  findAmbiguousMultiSectionModules,
   loadSavedCohort,
   parseMinutes,
   resolveTeachingDayState,
   saveCohort,
+  type AmbiguousCourseGroup,
   type LectureSession,
   type SavedCohort,
   type TermConfig,
@@ -43,6 +45,7 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
   const [sourceMode, setSourceMode] = useState<'personalized' | 'cohort-fallback' | 'none'>('none')
   const [outdatedPref, setOutdatedPref] = useState(false)
   const [truncated, setTruncated] = useState(false)
+  const [ambiguousCourses, setAmbiguousCourses] = useState<AmbiguousCourseGroup[]>([])
   const [weeklySessions, setWeeklySessions] = useState<LectureSession[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -52,6 +55,7 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
     requestGenRef.current += 1
     setPersonalCohort(loadSavedCohort(userId))
     setWeeklySessions([])
+    setAmbiguousCourses([])
     setSourceMode('none')
     setOutdatedPref(false)
     setTruncated(false)
@@ -107,11 +111,19 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
 
         const mineScheduled = mineRes.items.filter((s) => !s.byAppointment)
         if (mineScheduled.length > 0) {
-          setWeeklySessions(mineScheduled)
+          const ambiguous = mineRes.truncated ? [] : findAmbiguousMultiSectionModules(mineScheduled)
+          const ambiguousCodes = new Set(ambiguous.map((a) => a.moduleCode.trim().toLowerCase()))
+          const confirmed = mineScheduled.filter(
+            (s) => !s.moduleCode || !ambiguousCodes.has(s.moduleCode.trim().toLowerCase()),
+          )
+          setAmbiguousCourses(ambiguous)
+          setWeeklySessions(confirmed)
           setSourceMode('personalized')
           setTruncated(mineRes.truncated)
           return
         }
+
+        setAmbiguousCourses([])
 
         // 2. Fallback to saved cohort only when the student has no enrolled courses or pins yet
         if (cohort) {
@@ -214,6 +226,30 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
         </div>
       )}
 
+      {!loading && !error && ambiguousCourses.length > 0 && (
+        <div
+          role="status"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+        >
+          <span className="flex items-start gap-2">
+            <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600" />
+            <span>
+              <strong>Section selection needed:</strong>{' '}
+              {ambiguousCourses.map((c) => c.moduleCode).join(', ')}{' '}
+              {ambiguousCourses.length === 1 ? 'appears' : 'appear'} in multiple sections and{' '}
+              {ambiguousCourses.length === 1 ? 'is' : 'are'} hidden from today’s confirmed lectures
+              until you select your section.
+            </span>
+          </span>
+          <Link
+            to="/schedules?tab=mine"
+            className="inline-flex shrink-0 items-center gap-1 font-semibold text-amber-900 underline"
+          >
+            Choose my section <ArrowRight size={13} />
+          </Link>
+        </div>
+      )}
+
       {loading ? (
         <p className="mt-4 text-sm text-slate-500">Checking today’s lectures…</p>
       ) : error ? (
@@ -280,14 +316,27 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
         </div>
       ) : todayLectures.length === 0 ? (
         <div className="board-empty">
-          <h3>{sourceMode !== 'none' ? 'No lectures scheduled today' : 'Set your personal timetable'}</h3>
+          <h3>
+            {ambiguousCourses.length > 0 && weeklySessions.length === 0
+              ? 'Select your course sections'
+              : sourceMode !== 'none'
+                ? 'No lectures scheduled today'
+                : 'Set your personal timetable'}
+          </h3>
           <p>
-            {sourceMode !== 'none'
-              ? `You have no classes on ${DAY_LABELS[dayState.todayAcademicDay!]}.`
-              : 'Save your department and section in Timetable or add your enrolled courses in Profile to see today’s classes here.'}
+            {ambiguousCourses.length > 0 && weeklySessions.length === 0
+              ? 'Your enrolled courses match multiple sections. Pick your exact section in My Courses so your personal lectures appear here.'
+              : sourceMode !== 'none'
+                ? `You have no confirmed classes on ${DAY_LABELS[dayState.todayAcademicDay!]}.`
+                : 'Save your department and section in Timetable or add your enrolled courses in Profile to see today’s classes here.'}
           </p>
-          <Link to="/schedules">
-            {sourceMode !== 'none' ? 'View full week' : 'Choose my section'} <ArrowRight size={16} />
+          <Link to={ambiguousCourses.length > 0 ? '/schedules?tab=mine' : '/schedules'}>
+            {ambiguousCourses.length > 0
+              ? 'Resolve sections in My Courses'
+              : sourceMode !== 'none'
+                ? 'View full week'
+                : 'Choose my section'}{' '}
+            <ArrowRight size={16} />
           </Link>
         </div>
       ) : (
@@ -296,7 +345,7 @@ export default function TodaysLecturesCard({ userId, nowMs }: TodaysLecturesCard
             {sourceMode === 'personalized'
               ? 'Personalized My Courses & pinned sections · '
               : cohortLabel
-                ? `${cohortLabel} (saved section) · `
+                ? `Saved section fallback (${cohortLabel}) · Add courses in Profile for personalized matching · `
                 : ''}
             All times in Erbil (Asia/Baghdad)
           </p>

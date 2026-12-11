@@ -60,14 +60,19 @@ export function detectScheduleConflicts(sessions: readonly LectureSession[]): Se
   return conflicts
 }
 
+export interface AmbiguousCourseSection {
+  cohortKey: string
+  department: string
+  level: string
+  major: string
+  label: string
+  sessionIds: string[]
+}
+
 export interface AmbiguousCourseGroup {
   moduleCode: string
   moduleName: string
-  sections: Array<{
-    cohortKey: string
-    label: string
-    sessionIds: string[]
-  }>
+  sections: AmbiguousCourseSection[]
 }
 
 /**
@@ -82,7 +87,7 @@ export function findAmbiguousMultiSectionModules(
     {
       moduleCode: string
       moduleName: string
-      sections: Map<string, { label: string; sessionIds: string[] }>
+      sections: Map<string, Omit<AmbiguousCourseSection, 'cohortKey'>>
     }
   >()
 
@@ -96,7 +101,13 @@ export function findAmbiguousMultiSectionModules(
       entry = { moduleCode: s.moduleCode, moduleName: s.moduleName, sections: new Map() }
       byModule.set(modKey, entry)
     }
-    const sec = entry.sections.get(cohortKey) ?? { label, sessionIds: [] }
+    const sec = entry.sections.get(cohortKey) ?? {
+      department: s.departmentCode,
+      level: s.level,
+      major: s.major,
+      label,
+      sessionIds: [],
+    }
     sec.sessionIds.push(s.id)
     entry.sections.set(cohortKey, sec)
   }
@@ -109,8 +120,7 @@ export function findAmbiguousMultiSectionModules(
         moduleName: entry.moduleName,
         sections: [...entry.sections.entries()].map(([cohortKey, v]) => ({
           cohortKey,
-          label: v.label,
-          sessionIds: v.sessionIds,
+          ...v,
         })),
       })
     }
