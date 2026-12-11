@@ -65,9 +65,12 @@ export default function PlanStudyGroupModal({
   const [selectedModuleKey, setSelectedModuleKey] = useState('')
 
   const [sectionSessions, setSectionSessions] = useState<LectureSession[]>([])
+  const [sectionTruncated, setSectionTruncated] = useState(false)
   const [loadingSection, setLoadingSection] = useState(false)
   const [sectionError, setSectionError] = useState('')
   const [allGroups, setAllGroups] = useState<StudyGroup[]>([])
+  const [loadingGroups, setLoadingGroups] = useState(false)
+  const [groupsError, setGroupsError] = useState('')
 
   const [title, setTitle] = useState('')
   const [meetingAt, setMeetingAt] = useState('')
@@ -97,6 +100,8 @@ export default function PlanStudyGroupModal({
       setErrors({})
       setFormError('')
       setSectionError('')
+      setSectionTruncated(false)
+      setGroupsError('')
       window.requestAnimationFrame(() => deptSelectRef.current?.focus())
     } else if (previousFocusRef.current) {
       previousFocusRef.current.focus()
@@ -133,17 +138,50 @@ export default function PlanStudyGroupModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
-  // Load existing study groups once when opened
+  // Load existing study groups once when opened; surface failures instead of pretending none exist
+  const loadExistingGroups = () => {
+    setLoadingGroups(true)
+    setGroupsError('')
+    return listStudyGroups()
+      .then((groups) => {
+        setAllGroups(groups)
+      })
+      .catch((err) => {
+        setAllGroups([])
+        setGroupsError(
+          extractErrorMessage(
+            err,
+            'Existing study groups could not be loaded. Duplicate-group checks and personal commitment filtering are unavailable right now.',
+          ),
+        )
+      })
+      .finally(() => {
+        setLoadingGroups(false)
+      })
+  }
+
   useEffect(() => {
     if (!open) return
     let active = true
+    setLoadingGroups(true)
+    setGroupsError('')
     listStudyGroups()
       .then((groups) => {
-        if (!active) return
-        setAllGroups(groups)
+        if (active) setAllGroups(groups)
       })
-      .catch(() => {
-        if (active) setAllGroups([])
+      .catch((err) => {
+        if (active) {
+          setAllGroups([])
+          setGroupsError(
+            extractErrorMessage(
+              err,
+              'Existing study groups could not be loaded. Duplicate-group checks and personal commitment filtering are unavailable right now.',
+            ),
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingGroups(false)
       })
     return () => {
       active = false
@@ -154,22 +192,26 @@ export default function PlanStudyGroupModal({
   useEffect(() => {
     if (!open || !department) {
       setSectionSessions([])
+      setSectionTruncated(false)
       setSectionError('')
       return
     }
     const controller = new AbortController()
     setLoadingSection(true)
     setSectionError('')
+    setSectionTruncated(false)
     fetchAllSchedules({ department, level, major }, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) {
           setSectionSessions(res.items)
+          setSectionTruncated(res.truncated)
         }
       })
       .catch((err) => {
         if (err instanceof DOMException && err.name === 'AbortError') return
         if (!controller.signal.aborted) {
           setSectionSessions([])
+          setSectionTruncated(false)
           setSectionError(extractErrorMessage(err, 'Could not load timetable for this section.'))
         }
       })
@@ -224,12 +266,12 @@ export default function PlanStudyGroupModal({
   }, [allGroups])
 
   const freeSlots = useMemo<FreeStudySlot[]>(() => {
-    if (!department || sectionSessions.length === 0) return []
+    if (!department || sectionSessions.length === 0 || sectionTruncated) return []
     return findFreeStudySlots(sectionSessions, {
       term: meta.term ?? null,
-      existingCommitments: myCommitments,
+      existingCommitments: groupsError ? [] : myCommitments,
     })
-  }, [department, sectionSessions, meta.term, myCommitments])
+  }, [department, sectionSessions, sectionTruncated, meta.term, groupsError, myCommitments])
 
   const matchingGroups = useMemo(() => {
     if (!selectedModule) return []
@@ -383,6 +425,24 @@ export default function PlanStudyGroupModal({
         <form onSubmit={handleSubmit} noValidate className="flex-1 overflow-y-auto p-6">
           {formError && <Notice kind="error">{formError}</Notice>}
           {sectionError && <Notice kind="error">{sectionError}</Notice>}
+          {groupsError && (
+            <div
+              role="alert"
+              className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+            >
+              <span>
+                <strong>Study-group data unavailable:</strong> {groupsError}
+              </span>
+              <button
+                type="button"
+                disabled={loadingGroups}
+                onClick={() => loadExistingGroups()}
+                className="cursor-pointer font-semibold text-amber-900 underline disabled:opacity-60"
+              >
+                {loadingGroups ? 'Retrying…' : 'Retry'}
+              </button>
+            </div>
+          )}
 
           {/* Step 1: Section & Course */}
           <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4">
@@ -565,46 +625,62 @@ export default function PlanStudyGroupModal({
                 <p className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
                   Calculating open gaps from complete section timetable…
                 </p>
+              ) : sectionTruncated ? (
+                <p
+                  role="alert"
+                  className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900"
+                >
+                  Timetable data for this broad selection was truncated, so automatic free-slot
+                  suggestions are paused. Narrow to a specific level and section above.
+                </p>
               ) : freeSlots.length === 0 ? (
                 <p className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-500">
                   No open gaps detected for this filter — narrow to a specific section or choose any
                   date &amp; time below.
                 </p>
               ) : (
-                <div
-                  className="mt-2 grid gap-2 sm:grid-cols-2"
-                  role="group"
-                  aria-label="Suggested free time slots"
-                >
-                  {freeSlots.map((slot) => {
-                    const active = selectedSlotId === slot.id
-                    return (
-                      <button
-                        key={slot.id}
-                        type="button"
-                        onClick={() => handlePickSlot(slot)}
-                        className={`flex cursor-pointer flex-col items-start rounded-xl border p-2.5 text-left transition ${
-                          active
-                            ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
-                            : 'border-slate-200 bg-white hover:border-brand-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex w-full items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-navy-900">
-                            <Clock size={12} className="text-brand-600" />
-                            {slot.day}, {slot.dateLabel} · {slot.startTime}–{slot.endTime}
-                          </span>
-                          {active && (
-                            <span className="inline-flex items-center rounded-full bg-brand-600 p-0.5 text-white">
-                              <Check size={11} />
+                <>
+                  {groupsError && (
+                    <p className="mt-1.5 text-[11px] font-medium text-amber-800">
+                      Note: Suggestions are based on lectures only — your existing study-group
+                      commitments could not be checked.
+                    </p>
+                  )}
+                  <div
+                    className="mt-2 grid gap-2 sm:grid-cols-2"
+                    role="group"
+                    aria-label="Suggested free time slots"
+                  >
+                    {freeSlots.map((slot) => {
+                      const active = selectedSlotId === slot.id
+                      return (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          onClick={() => handlePickSlot(slot)}
+                          className={`flex cursor-pointer flex-col items-start rounded-xl border p-2.5 text-left transition ${
+                            active
+                              ? 'border-brand-600 bg-brand-50 ring-1 ring-brand-600'
+                              : 'border-slate-200 bg-white hover:border-brand-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-navy-900">
+                              <Clock size={12} className="text-brand-600" />
+                              {slot.day}, {slot.dateLabel} · {slot.startTime}–{slot.endTime}
                             </span>
-                          )}
-                        </div>
-                        <span className="mt-1 text-[11px] text-slate-600">{slot.context}</span>
-                      </button>
-                    )
-                  })}
-                </div>
+                            {active && (
+                              <span className="inline-flex items-center rounded-full bg-brand-600 p-0.5 text-white">
+                                <Check size={11} />
+                              </span>
+                            )}
+                          </div>
+                          <span className="mt-1 text-[11px] text-slate-600">{slot.context}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
               )}
             </div>
           )}

@@ -1,4 +1,4 @@
-import type { SavedCohort, ScheduleMeta } from './types'
+import type { LectureSession, SavedCohort, ScheduleMeta } from './types'
 
 const LEGACY_SHARED_KEY = 'ukh.timetable.cohort'
 const ACCOUNT_KEY_PREFIX = 'ukh.timetable.cohort.v2.'
@@ -107,4 +107,43 @@ export function validateCohortAgainstMeta(
     cohort: { department: dept.code, level: lvl.level, major: maj },
     invalidReason: null,
   }
+}
+
+/**
+ * Replaces previously pinned session IDs for the given module code with the newly selected
+ * section's session IDs, while preserving pinned sessions belonging to other courses.
+ */
+export function replacePinnedSectionForModule(
+  currentPinnedIds: readonly string[],
+  targetModuleCode: string,
+  newSessionIds: readonly string[],
+  knownSessions: readonly LectureSession[],
+): string[] {
+  const normalizedCode = targetModuleCode.trim().toLowerCase()
+  const moduleSessionIds = new Set<string>()
+  for (const s of knownSessions) {
+    if (s.moduleCode.trim().toLowerCase() === normalizedCode) {
+      moduleSessionIds.add(s.id)
+    }
+  }
+  const preserved = currentPinnedIds.filter((id) => !moduleSessionIds.has(id))
+  return [...new Set([...preserved, ...newSessionIds])]
+}
+
+/**
+ * Removes pinned session IDs belonging to the specified module code while keeping other pins intact.
+ */
+export function removePinnedModule(
+  currentPinnedIds: readonly string[],
+  targetModuleCode: string,
+  knownSessions: readonly LectureSession[],
+): string[] {
+  const normalizedCode = targetModuleCode.trim().toLowerCase()
+  const moduleSessionIds = new Set<string>()
+  for (const s of knownSessions) {
+    if (s.moduleCode.trim().toLowerCase() === normalizedCode) {
+      moduleSessionIds.add(s.id)
+    }
+  }
+  return currentPinnedIds.filter((id) => !moduleSessionIds.has(id))
 }

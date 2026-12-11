@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -18,6 +18,7 @@ import {
   Search,
   Sparkles,
   User,
+  X,
 } from 'lucide-react'
 import PlanStudyGroupModal from '../components/schedules/PlanStudyGroupModal'
 import { Loading } from '../components/ProtectedRoute'
@@ -38,6 +39,8 @@ import {
   findAmbiguousMultiSectionModules,
   getTodayAcademicDay,
   loadSavedCohort,
+  removePinnedModule,
+  replacePinnedSectionForModule,
   saveCohort,
   saveTimetablePreferences,
   validateCohortAgainstMeta,
@@ -95,9 +98,27 @@ export default function Schedules() {
   const [sessions, setSessions] = useState<LectureSession[]>([])
   const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(false)
+  const [resultsTruncated, setResultsTruncated] = useState(false)
   const [loadingSessions, setLoadingSessions] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [sessionsError, setSessionsError] = useState('')
+
+  // Request-generation & abort refs prevent stale Load More or account-switch responses from mutating state
+  const requestGenRef = useRef(0)
+  const loadMoreControllerRef = useRef<AbortController | null>(null)
+
+  // Reset account-specific state immediately whenever the authenticated account changes
+  useEffect(() => {
+    requestGenRef.current += 1
+    loadMoreControllerRef.current?.abort()
+    loadMoreControllerRef.current = null
+    setLoadingMore(false)
+    setSavedCohort(loadSavedCohort(userId))
+    setPinnedSessionIds([])
+    setSessions([])
+    setHasMore(false)
+    setResultsTruncated(false)
+  }, [userId])
 
   const today = useMemo(() => getTodayAcademicDay(), [])
 
@@ -203,13 +224,21 @@ export default function Schedules() {
     return () => controller.abort()
   }, [loadMetaAndPreferences])
 
-  // Load first page of sessions whenever active filters change (waits for meta validation first)
+  // Load first page (or complete pages for personal/single-section views) whenever filters change
   const loadFirstPage = useCallback(
     async (signal?: AbortSignal) => {
+      // Cancel any outstanding Load More request and advance generation to defeat race conditions
+      requestGenRef.current += 1
+      const gen = requestGenRef.current
+      loadMoreControllerRef.current?.abort()
+      loadMoreControllerRef.current = null
+      setLoadingMore(false)
+
       if (!meta || showQuickPicker) {
         setSessions([])
         setPage(0)
         setHasMore(false)
+        setResultsTruncated(false)
         setLoadingSessions(false)
         setSessionsError('')
         return
@@ -217,31 +246,54 @@ export default function Schedules() {
       setLoadingSessions(true)
       setSessionsError('')
       setPage(0)
+      setResultsTruncated(false)
       try {
-        const result = await fetchSchedules(
-          {
-            mine: tab === 'mine',
-            department: tab === 'browse' ? department : '',
-            level: tab === 'browse' ? level : '',
-            major: tab === 'browse' ? major : '',
-            day,
-            search: debouncedSearch,
-            page: 0,
-            size: PAGE_SIZE,
-          },
-          signal,
-        )
-        if (!signal?.aborted) {
-          setSessions(result.items)
-          setHasMore(result.hasMore)
+        const needsCompleteSet = tab === 'mine' || (Boolean(department) && Boolean(major))
+        if (needsCompleteSet) {
+          const allRes = await fetchAllSchedules(
+            {
+              mine: tab === 'mine',
+              department: tab === 'browse' ? department : '',
+              level: tab === 'browse' ? level : '',
+              major: tab === 'browse' ? major : '',
+              day,
+              search: debouncedSearch,
+            },
+            signal,
+            PAGE_SIZE,
+          )
+          if (!signal?.aborted && gen === requestGenRef.current) {
+            setSessions(allRes.items)
+            setHasMore(false)
+            setResultsTruncated(allRes.truncated)
+          }
+        } else {
+          const result = await fetchSchedules(
+            {
+              mine: false,
+              department,
+              level,
+              major,
+              day,
+              search: debouncedSearch,
+              page: 0,
+              size: PAGE_SIZE,
+            },
+            signal,
+          )
+          if (!signal?.aborted && gen === requestGenRef.current) {
+            setSessions(result.items)
+            setHasMore(result.hasMore)
+            setResultsTruncated(false)
+          }
         }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
-        if (!signal?.aborted) {
+        if (!signal?.aborted && gen === requestGenRef.current) {
           setSessionsError(extractErrorMessage(err, 'Could not load lecture sessions.'))
         }
       } finally {
-        if (!signal?.aborted) {
+        if (!signal?.aborted && gen === requestGenRef.current) {
           setLoadingSessions(false)
         }
       }
@@ -252,24 +304,35 @@ export default function Schedules() {
   useEffect(() => {
     const controller = new AbortController()
     loadFirstPage(controller.signal)
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      loadMoreControllerRef.current?.abort()
+    }
   }, [loadFirstPage])
 
   async function handleLoadMore() {
     if (loadingMore || !hasMore) return
+    const gen = requestGenRef.current
     const nextPage = page + 1
+    loadMoreControllerRef.current?.abort()
+    const controller = new AbortController()
+    loadMoreControllerRef.current = controller
     setLoadingMore(true)
     try {
-      const result = await fetchSchedules({
-        mine: tab === 'mine',
-        department: tab === 'browse' ? department : '',
-        level: tab === 'browse' ? level : '',
-        major: tab === 'browse' ? major : '',
-        day,
-        search: debouncedSearch,
-        page: nextPage,
-        size: PAGE_SIZE,
-      })
+      const result = await fetchSchedules(
+        {
+          mine: tab === 'mine',
+          department: tab === 'browse' ? department : '',
+          level: tab === 'browse' ? level : '',
+          major: tab === 'browse' ? major : '',
+          day,
+          search: debouncedSearch,
+          page: nextPage,
+          size: PAGE_SIZE,
+        },
+        controller.signal,
+      )
+      if (controller.signal.aborted || gen !== requestGenRef.current) return
       setSessions((prev) => {
         const seen = new Set(prev.map((s) => s.id))
         const appended = result.items.filter((s) => !seen.has(s.id))
@@ -278,9 +341,14 @@ export default function Schedules() {
       setPage(nextPage)
       setHasMore(result.hasMore)
     } catch (err) {
-      setSessionsError(extractErrorMessage(err, 'Could not load additional sessions.'))
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (gen === requestGenRef.current) {
+        setSessionsError(extractErrorMessage(err, 'Could not load additional sessions.'))
+      }
     } finally {
-      setLoadingMore(false)
+      if (gen === requestGenRef.current) {
+        setLoadingMore(false)
+      }
     }
   }
 
@@ -370,17 +438,22 @@ export default function Schedules() {
     }
   }
 
-  async function handlePinSectionForCourse(sessionIdsToPin: string[]) {
+  async function handlePinSectionForCourse(moduleCode: string, sessionIdsToPin: string[]) {
     if (savingPref) return
     setSavingPref(true)
     setFilterNotice('')
     try {
-      const mergedPins = [...new Set([...pinnedSessionIds, ...sessionIdsToPin])]
+      const updatedPins = replacePinnedSectionForModule(
+        pinnedSessionIds,
+        moduleCode,
+        sessionIdsToPin,
+        sessions,
+      )
       const saved = await saveTimetablePreferences({
         department: savedCohort?.department ?? '',
         level: savedCohort?.level ?? '',
         major: savedCohort?.major ?? '',
-        pinnedSessionIds: mergedPins,
+        pinnedSessionIds: updatedPins,
       })
       setPinnedSessionIds(saved.pinnedSessionIds)
       await loadFirstPage()
@@ -391,24 +464,73 @@ export default function Schedules() {
     }
   }
 
+  async function handleUnpinCourse(moduleCode: string) {
+    if (savingPref) return
+    setSavingPref(true)
+    setFilterNotice('')
+    try {
+      const updatedPins = removePinnedModule(pinnedSessionIds, moduleCode, sessions)
+      const saved = await saveTimetablePreferences({
+        department: savedCohort?.department ?? '',
+        level: savedCohort?.level ?? '',
+        major: savedCohort?.major ?? '',
+        pinnedSessionIds: updatedPins,
+      })
+      setPinnedSessionIds(saved.pinnedSessionIds)
+      await loadFirstPage()
+    } catch (err) {
+      setFilterNotice(extractErrorMessage(err, 'Could not remove pinned section.'))
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
+  async function handleClearAllPins() {
+    if (savingPref) return
+    setSavingPref(true)
+    setFilterNotice('')
+    try {
+      const saved = await saveTimetablePreferences({
+        department: savedCohort?.department ?? '',
+        level: savedCohort?.level ?? '',
+        major: savedCohort?.major ?? '',
+        pinnedSessionIds: [],
+      })
+      setPinnedSessionIds(saved.pinnedSessionIds)
+      await loadFirstPage()
+    } catch (err) {
+      setFilterNotice(extractErrorMessage(err, 'Could not clear pinned sections.'))
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
   async function handleExportCalendar() {
     if (exporting) return
     setExporting(true)
     setExportNotice('')
     try {
-      // Retrieve all pages so exports never silently truncate large departments (e.g. CSE 250 / SME 235)
-      const complete = hasMore
-        ? (
-            await fetchAllSchedules({
-              mine: tab === 'mine',
-              department: tab === 'browse' ? department : '',
-              level: tab === 'browse' ? level : '',
-              major: tab === 'browse' ? major : '',
-              day,
-              search: debouncedSearch,
-            })
-          ).items
-        : sessions
+      let complete = sessions
+      let truncated = resultsTruncated
+      if (hasMore) {
+        const fetched = await fetchAllSchedules({
+          mine: tab === 'mine',
+          department: tab === 'browse' ? department : '',
+          level: tab === 'browse' ? level : '',
+          major: tab === 'browse' ? major : '',
+          day,
+          search: debouncedSearch,
+        })
+        complete = fetched.items
+        truncated = fetched.truncated
+      }
+
+      if (truncated) {
+        setExportNotice(
+          'Export cancelled: too many matching sessions to guarantee a complete calendar. Narrow by department, level, or section first.',
+        )
+        return
+      }
 
       const parts = [
         'ukh-timetable',
@@ -430,9 +552,9 @@ export default function Schedules() {
         setExportNotice('This semester has already ended; no upcoming calendar events were exported.')
       } else if (result.eventCount === 0) {
         setExportNotice('No scheduled lectures (excluding by-appointment modules) to export.')
-      } else if (!result.datesConfigured) {
+      } else if (result.provisionalSingleWeek) {
         setExportNotice(
-          `Exported ${result.eventCount} scheduled lectures (using 15-week default because official semester end date is not yet configured).`,
+          `Exported 1 upcoming week (${result.eventCount} lectures). Official semester end dates are not yet configured, so recurring semester-long events were not generated.`,
         )
       }
     } catch (err) {
@@ -461,14 +583,34 @@ export default function Schedules() {
     [sessions],
   )
 
+  const dataIsComplete = !hasMore && !resultsTruncated
+
   const ambiguousCourses = useMemo(
-    () => (tab === 'mine' ? findAmbiguousMultiSectionModules(sessions) : []),
-    [tab, sessions],
+    () => (tab === 'mine' && dataIsComplete ? findAmbiguousMultiSectionModules(sessions) : []),
+    [tab, dataIsComplete, sessions],
   )
 
-  // Only flag personal schedule conflicts when viewing a single cohort or unambiguous My Courses
+  const pinnedModulesSummary = useMemo(() => {
+    if (pinnedSessionIds.length === 0) return []
+    const pinSet = new Set(pinnedSessionIds)
+    const map = new Map<string, { code: string; label: string }>()
+    for (const s of sessions) {
+      if (!pinSet.has(s.id) || !s.moduleCode) continue
+      const key = s.moduleCode.toLowerCase()
+      if (!map.has(key)) {
+        map.set(key, {
+          code: s.moduleCode,
+          label: `${s.moduleCode} (${s.departmentCode} ${s.level}${s.major ? ` · ${s.major}` : ''})`,
+        })
+      }
+    }
+    return [...map.values()]
+  }, [pinnedSessionIds, sessions])
+
+  // Only flag personal schedule conflicts when complete data is loaded for a single cohort or unambiguous My Courses
   const showConflictCheck =
-    (tab === 'mine' && ambiguousCourses.length === 0) || (!!department && !!major)
+    dataIsComplete &&
+    ((tab === 'mine' && ambiguousCourses.length === 0) || (!!department && !!major))
   const conflictIds = useMemo(
     () => (showConflictCheck ? detectScheduleConflicts(scheduledSessions) : new Set<string>()),
     [showConflictCheck, scheduledSessions],
@@ -887,6 +1029,52 @@ export default function Schedules() {
         </section>
       ) : (
         <>
+          {/* Pinned sections management bar in My Courses */}
+          {tab === 'mine' && pinnedSessionIds.length > 0 && !loadingSessions && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200/80 bg-brand-50/60 px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-semibold text-brand-900">
+                  <Pin size={13} />
+                  Pinned sections:
+                </span>
+                {pinnedModulesSummary.length > 0 ? (
+                  pinnedModulesSummary.map((pm) => (
+                    <button
+                      key={pm.code}
+                      type="button"
+                      disabled={savingPref}
+                      onClick={() => handleUnpinCourse(pm.code)}
+                      aria-label={`Unpin ${pm.code}`}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-brand-200 bg-white px-2.5 py-0.5 font-medium text-brand-800 hover:bg-brand-100 disabled:opacity-60"
+                    >
+                      {pm.label}
+                      <X size={11} />
+                    </button>
+                  ))
+                ) : (
+                  <span className="text-brand-800">{pinnedSessionIds.length} pinned</span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={savingPref}
+                onClick={handleClearAllPins}
+                className="cursor-pointer font-semibold text-brand-700 hover:underline disabled:opacity-60"
+              >
+                Clear all pins
+              </button>
+            </div>
+          )}
+
+          {resultsTruncated && !loadingSessions && (
+            <div className="mt-3">
+              <Notice kind="error">
+                Results exceeded the safety page limit and are truncated. Conflict detection and
+                calendar export are disabled until you narrow your filters.
+              </Notice>
+            </div>
+          )}
+
           {/* Multi-section disambiguation prompt in My Courses */}
           {tab === 'mine' && ambiguousCourses.length > 0 && !loadingSessions && (
             <section
@@ -916,7 +1104,7 @@ export default function Schedules() {
                           key={sec.cohortKey}
                           type="button"
                           disabled={savingPref}
-                          onClick={() => handlePinSectionForCourse(sec.sessionIds)}
+                          onClick={() => handlePinSectionForCourse(course.moduleCode, sec.sessionIds)}
                           className="cursor-pointer rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-60"
                         >
                           Use {sec.label}
