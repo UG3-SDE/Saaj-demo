@@ -13,26 +13,34 @@ import {
   Link2,
   List,
   MapPin,
+  Pin,
   RotateCcw,
   Search,
   Sparkles,
   User,
 } from 'lucide-react'
-import PlanStudyGroupModal from '../components/PlanStudyGroupModal'
+import PlanStudyGroupModal from '../components/schedules/PlanStudyGroupModal'
 import { Loading } from '../components/ProtectedRoute'
 import { Notice, btnCls, inputCls } from '../components/ui'
 import { extractErrorMessage } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import {
   ACADEMIC_DAYS,
   DAY_LABELS,
   clearSavedCohort,
+  clearTimetablePreferences,
   detectScheduleConflicts,
   downloadTimetableIcs,
+  fetchAllSchedules,
   fetchScheduleMeta,
   fetchSchedules,
+  fetchTimetablePreferences,
+  findAmbiguousMultiSectionModules,
   getTodayAcademicDay,
   loadSavedCohort,
   saveCohort,
+  saveTimetablePreferences,
+  validateCohortAgainstMeta,
   type AcademicDay,
   type LectureSession,
   type SavedCohort,
@@ -42,9 +50,13 @@ import {
 type ViewMode = 'grid' | 'list'
 type BrowseTab = 'browse' | 'mine'
 
+const PAGE_SIZE = 200
+
 export default function Schedules() {
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
   const [searchParams, setSearchParams] = useSearchParams()
-  const initialSaved = useMemo(() => loadSavedCohort(), [])
+
   const hasUrlParams = Boolean(
     searchParams.get('department') ||
       searchParams.get('level') ||
@@ -56,42 +68,46 @@ export default function Schedules() {
 
   const [meta, setMeta] = useState<ScheduleMeta | null>(null)
   const [metaError, setMetaError] = useState('')
+  const [filterNotice, setFilterNotice] = useState('')
+  const [exportNotice, setExportNotice] = useState('')
 
   const [tab, setTab] = useState<BrowseTab>(
     searchParams.get('tab') === 'mine' ? 'mine' : 'browse',
   )
   const [view, setView] = useState<ViewMode>('grid')
   const [department, setDepartment] = useState(
-    hasUrlParams ? (searchParams.get('department') ?? '') : (initialSaved?.department ?? ''),
+    hasUrlParams ? (searchParams.get('department') ?? '') : '',
   )
-  const [level, setLevel] = useState(
-    hasUrlParams ? (searchParams.get('level') ?? '') : (initialSaved?.level ?? ''),
-  )
-  const [major, setMajor] = useState(
-    hasUrlParams ? (searchParams.get('major') ?? '') : (initialSaved?.major ?? ''),
-  )
+  const [level, setLevel] = useState(hasUrlParams ? (searchParams.get('level') ?? '') : '')
+  const [major, setMajor] = useState(hasUrlParams ? (searchParams.get('major') ?? '') : '')
   const [day, setDay] = useState<string>(searchParams.get('day') ?? '')
   const [searchInput, setSearchInput] = useState(searchParams.get('search') ?? '')
   const [debouncedSearch, setDebouncedSearch] = useState(searchParams.get('search') ?? '')
-  const [savedCohort, setSavedCohort] = useState<SavedCohort | null>(initialSaved)
+
+  const [savedCohort, setSavedCohort] = useState<SavedCohort | null>(() => loadSavedCohort(userId))
+  const [pinnedSessionIds, setPinnedSessionIds] = useState<string[]>([])
+  const [savingPref, setSavingPref] = useState(false)
   const [browseAll, setBrowseAll] = useState(false)
   const [plannerOpen, setPlannerOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const [sessions, setSessions] = useState<LectureSession[]>([])
+  const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const [loadingSessions, setLoadingSessions] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [sessionsError, setSessionsError] = useState('')
 
   const today = useMemo(() => getTodayAcademicDay(), [])
 
-  // Debounce search input slightly so rapid typing stays snappy and avoids redundant requests
+  // Debounce search input
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(searchInput), 180)
     return () => window.clearTimeout(timer)
   }, [searchInput])
 
-  // Sync active filters to URL so students can bookmark or share their exact section link
+  // Sync active filters to URL for shareable links
   useEffect(() => {
     const next = new URLSearchParams()
     if (tab === 'mine') next.set('tab', 'mine')
@@ -110,40 +126,89 @@ export default function Schedules() {
   const showQuickPicker =
     tab === 'browse' && !department && !day && !debouncedSearch.trim() && !browseAll
 
-  // Load department/level/major hierarchy once
-  const loadMeta = useCallback(async (signal?: AbortSignal) => {
-    setMetaError('')
-    try {
-      const data = await fetchScheduleMeta(signal)
-      setMeta(data)
-      // If a saved cohort is no longer present in metadata, clear stale selections gracefully
-      setDepartment((prevDept) => {
-        if (!prevDept) return prevDept
-        const deptObj = data.departments.find((d) => d.code === prevDept)
-        if (!deptObj) {
-          setLevel('')
-          setMajor('')
-          return ''
+  // Load metadata + account-scoped backend preferences once
+  const loadMetaAndPreferences = useCallback(
+    async (signal?: AbortSignal) => {
+      setMetaError('')
+      try {
+        const data = await fetchScheduleMeta(signal)
+        if (signal?.aborted) return
+        setMeta(data)
+
+        // Validate URL day param if supplied
+        if (day && day !== 'appointment' && !ACADEMIC_DAYS.includes(day as AcademicDay)) {
+          setFilterNotice(`Day filter "${day}" is not valid in the UKH Sat–Thu week and was cleared.`)
+          setDay('')
         }
-        return prevDept
-      })
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      setMetaError(extractErrorMessage(err, 'Could not load timetable departments.'))
-    }
-  }, [])
+
+        // Load account-scoped saved preferences from backend
+        let loadedCohort = loadSavedCohort(userId)
+        try {
+          const prefs = await fetchTimetablePreferences(signal)
+          if (signal?.aborted) return
+          setPinnedSessionIds(prefs.pinnedSessionIds ?? [])
+          if (prefs.department) {
+            loadedCohort = { department: prefs.department, level: prefs.level, major: prefs.major }
+            saveCohort(loadedCohort, userId)
+            if (prefs.outdated) {
+              setFilterNotice(
+                'Your saved timetable section is outdated for this semester. Please select your updated section.',
+              )
+            }
+          } else {
+            loadedCohort = null
+            clearSavedCohort(userId)
+          }
+        } catch (prefErr) {
+          if (prefErr instanceof DOMException && prefErr.name === 'AbortError') return
+        }
+        setSavedCohort(loadedCohort)
+
+        if (hasUrlParams) {
+          const validated = validateCohortAgainstMeta(
+            {
+              department: searchParams.get('department') ?? '',
+              level: searchParams.get('level') ?? '',
+              major: searchParams.get('major') ?? '',
+            },
+            data,
+          )
+          setDepartment(validated.cohort.department)
+          setLevel(validated.cohort.level)
+          setMajor(validated.cohort.major)
+          if (validated.invalidReason) {
+            setFilterNotice(validated.invalidReason)
+          }
+        } else if (loadedCohort) {
+          const validated = validateCohortAgainstMeta(loadedCohort, data)
+          setDepartment(validated.cohort.department)
+          setLevel(validated.cohort.level)
+          setMajor(validated.cohort.major)
+          if (validated.invalidReason) {
+            setFilterNotice(validated.invalidReason)
+          }
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        setMetaError(extractErrorMessage(err, 'Could not load timetable departments.'))
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId],
+  )
 
   useEffect(() => {
     const controller = new AbortController()
-    loadMeta(controller.signal)
+    loadMetaAndPreferences(controller.signal)
     return () => controller.abort()
-  }, [loadMeta])
+  }, [loadMetaAndPreferences])
 
-  // Load sessions whenever active filters change
-  const loadSessions = useCallback(
+  // Load first page of sessions whenever active filters change (waits for meta validation first)
+  const loadFirstPage = useCallback(
     async (signal?: AbortSignal) => {
-      if (showQuickPicker) {
+      if (!meta || showQuickPicker) {
         setSessions([])
+        setPage(0)
         setHasMore(false)
         setLoadingSessions(false)
         setSessionsError('')
@@ -151,6 +216,7 @@ export default function Schedules() {
       }
       setLoadingSessions(true)
       setSessionsError('')
+      setPage(0)
       try {
         const result = await fetchSchedules(
           {
@@ -160,29 +226,63 @@ export default function Schedules() {
             major: tab === 'browse' ? major : '',
             day,
             search: debouncedSearch,
-            size: 200,
+            page: 0,
+            size: PAGE_SIZE,
           },
           signal,
         )
-        setSessions(result.items)
-        setHasMore(result.hasMore)
+        if (!signal?.aborted) {
+          setSessions(result.items)
+          setHasMore(result.hasMore)
+        }
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return
-        setSessionsError(extractErrorMessage(err, 'Could not load lecture sessions.'))
+        if (!signal?.aborted) {
+          setSessionsError(extractErrorMessage(err, 'Could not load lecture sessions.'))
+        }
       } finally {
         if (!signal?.aborted) {
           setLoadingSessions(false)
         }
       }
     },
-    [showQuickPicker, tab, department, level, major, day, debouncedSearch],
+    [meta, showQuickPicker, tab, department, level, major, day, debouncedSearch],
   )
 
   useEffect(() => {
     const controller = new AbortController()
-    loadSessions(controller.signal)
+    loadFirstPage(controller.signal)
     return () => controller.abort()
-  }, [loadSessions])
+  }, [loadFirstPage])
+
+  async function handleLoadMore() {
+    if (loadingMore || !hasMore) return
+    const nextPage = page + 1
+    setLoadingMore(true)
+    try {
+      const result = await fetchSchedules({
+        mine: tab === 'mine',
+        department: tab === 'browse' ? department : '',
+        level: tab === 'browse' ? level : '',
+        major: tab === 'browse' ? major : '',
+        day,
+        search: debouncedSearch,
+        page: nextPage,
+        size: PAGE_SIZE,
+      })
+      setSessions((prev) => {
+        const seen = new Set(prev.map((s) => s.id))
+        const appended = result.items.filter((s) => !seen.has(s.id))
+        return [...prev, ...appended]
+      })
+      setPage(nextPage)
+      setHasMore(result.hasMore)
+    } catch (err) {
+      setSessionsError(extractErrorMessage(err, 'Could not load additional sessions.'))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   const selectedDeptObj = useMemo(
     () => meta?.departments.find((d) => d.code === department) ?? null,
@@ -196,17 +296,21 @@ export default function Schedules() {
   const majorOptions = selectedLevelObj?.majors ?? []
 
   function handleDepartmentChange(nextDept: string) {
+    setFilterNotice('')
     setDepartment(nextDept)
     setLevel('')
     setMajor('')
   }
 
   function handleLevelChange(nextLevel: string) {
+    setFilterNotice('')
     setLevel(nextLevel)
     setMajor('')
   }
 
   function handleResetFilters() {
+    setFilterNotice('')
+    setExportNotice('')
     setDepartment('')
     setLevel('')
     setMajor('')
@@ -216,16 +320,126 @@ export default function Schedules() {
     setBrowseAll(false)
   }
 
-  function handleExportCalendar() {
-    const parts = [
-      'ukh-timetable',
-      tab === 'mine' ? 'my-courses' : department || 'all',
-      level,
-      major,
-    ]
-      .filter(Boolean)
-      .map((p) => p.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
-    downloadTimetableIcs(scheduledSessions, parts.join('-'), meta?.termLabel)
+  function handleJumpToSavedCohort() {
+    if (!savedCohort) return
+    setTab('browse')
+    setDepartment(savedCohort.department)
+    setLevel(savedCohort.level)
+    setMajor(savedCohort.major)
+    setDay('')
+    setSearchInput('')
+    setDebouncedSearch('')
+    setFilterNotice('')
+  }
+
+  const isCurrentCohortSaved =
+    !!savedCohort &&
+    savedCohort.department === department &&
+    savedCohort.level === level &&
+    savedCohort.major === major
+
+  async function handleToggleSaveCohort() {
+    if (!department || savingPref) return
+    setSavingPref(true)
+    setFilterNotice('')
+    try {
+      if (isCurrentCohortSaved) {
+        await clearTimetablePreferences()
+        clearSavedCohort(userId)
+        setSavedCohort(null)
+        setPinnedSessionIds([])
+      } else {
+        const saved = await saveTimetablePreferences({
+          department,
+          level,
+          major,
+          pinnedSessionIds,
+        })
+        const next: SavedCohort = {
+          department: saved.department,
+          level: saved.level,
+          major: saved.major,
+        }
+        saveCohort(next, userId)
+        setSavedCohort(next)
+      }
+    } catch (err) {
+      setFilterNotice(extractErrorMessage(err, 'Could not update your saved timetable section.'))
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
+  async function handlePinSectionForCourse(sessionIdsToPin: string[]) {
+    if (savingPref) return
+    setSavingPref(true)
+    setFilterNotice('')
+    try {
+      const mergedPins = [...new Set([...pinnedSessionIds, ...sessionIdsToPin])]
+      const saved = await saveTimetablePreferences({
+        department: savedCohort?.department ?? '',
+        level: savedCohort?.level ?? '',
+        major: savedCohort?.major ?? '',
+        pinnedSessionIds: mergedPins,
+      })
+      setPinnedSessionIds(saved.pinnedSessionIds)
+      await loadFirstPage()
+    } catch (err) {
+      setFilterNotice(extractErrorMessage(err, 'Could not pin that section.'))
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
+  async function handleExportCalendar() {
+    if (exporting) return
+    setExporting(true)
+    setExportNotice('')
+    try {
+      // Retrieve all pages so exports never silently truncate large departments (e.g. CSE 250 / SME 235)
+      const complete = hasMore
+        ? (
+            await fetchAllSchedules({
+              mine: tab === 'mine',
+              department: tab === 'browse' ? department : '',
+              level: tab === 'browse' ? level : '',
+              major: tab === 'browse' ? major : '',
+              day,
+              search: debouncedSearch,
+            })
+          ).items
+        : sessions
+
+      const parts = [
+        'ukh-timetable',
+        tab === 'mine' ? 'my-courses' : department || 'all',
+        level,
+        major,
+        day,
+      ]
+        .filter(Boolean)
+        .map((p) => p.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+
+      const result = downloadTimetableIcs(
+        complete,
+        parts.join('-'),
+        meta?.term ?? meta?.termLabel,
+      )
+
+      if (result.semesterExpired) {
+        setExportNotice('This semester has already ended; no upcoming calendar events were exported.')
+      } else if (result.eventCount === 0) {
+        setExportNotice('No scheduled lectures (excluding by-appointment modules) to export.')
+      } else if (!result.datesConfigured) {
+        setExportNotice(
+          `Exported ${result.eventCount} scheduled lectures (using 15-week default because official semester end date is not yet configured).`,
+        )
+      }
+    } catch (err) {
+      setExportNotice(extractErrorMessage(err, 'Could not export timetable calendar.'))
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function handleCopyShareLink() {
@@ -238,24 +452,6 @@ export default function Schedules() {
     }
   }
 
-  const isCurrentCohortSaved =
-    !!savedCohort &&
-    savedCohort.department === department &&
-    savedCohort.level === level &&
-    savedCohort.major === major
-
-  function handleToggleSaveCohort() {
-    if (!department) return
-    if (isCurrentCohortSaved) {
-      clearSavedCohort()
-      setSavedCohort(null)
-    } else {
-      const next: SavedCohort = { department, level, major }
-      saveCohort(next)
-      setSavedCohort(next)
-    }
-  }
-
   const scheduledSessions = useMemo(
     () => sessions.filter((s) => !s.byAppointment && s.day !== null),
     [sessions],
@@ -265,8 +461,14 @@ export default function Schedules() {
     [sessions],
   )
 
-  // Only flag schedule conflicts when viewing personal courses or a specific major/section
-  const showConflictCheck = tab === 'mine' || (!!department && !!major)
+  const ambiguousCourses = useMemo(
+    () => (tab === 'mine' ? findAmbiguousMultiSectionModules(sessions) : []),
+    [tab, sessions],
+  )
+
+  // Only flag personal schedule conflicts when viewing a single cohort or unambiguous My Courses
+  const showConflictCheck =
+    (tab === 'mine' && ambiguousCourses.length === 0) || (!!department && !!major)
   const conflictIds = useMemo(
     () => (showConflictCheck ? detectScheduleConflicts(scheduledSessions) : new Set<string>()),
     [showConflictCheck, scheduledSessions],
@@ -297,12 +499,14 @@ export default function Schedules() {
 
   const hasActiveFilters = Boolean(department || level || major || day || searchInput.trim())
   const showSectionTagOnCard = tab === 'mine' || !major
+  const isBrowsingOtherThanSaved =
+    tab === 'browse' && !!savedCohort && !isCurrentCohortSaved
 
   if (metaError && !meta) {
     return (
       <div>
         <Notice kind="error">{metaError}</Notice>
-        <button className={btnCls} onClick={() => loadMeta()}>
+        <button className={btnCls} onClick={() => loadMetaAndPreferences()}>
           Try again
         </button>
       </div>
@@ -323,7 +527,8 @@ export default function Schedules() {
             </span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            All times in Erbil (Asia/Baghdad, UTC+03:00) · Schedule is subject to change.
+            All times in Erbil (Asia/Baghdad, UTC+03:00) · Unrestricted access to all 10 UKH
+            departments.
           </p>
         </div>
 
@@ -373,30 +578,60 @@ export default function Schedules() {
       </div>
 
       {/* Mode tabs */}
-      <div className="mt-6 flex border-b border-slate-200 text-sm font-medium">
-        <button
-          type="button"
-          onClick={() => setTab('browse')}
-          className={`cursor-pointer border-b-2 px-4 py-2 transition ${
-            tab === 'browse'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Browse Timetable
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('mine')}
-          className={`cursor-pointer border-b-2 px-4 py-2 transition ${
-            tab === 'mine'
-              ? 'border-brand-600 text-brand-600'
-              : 'border-transparent text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          My Courses
-        </button>
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 text-sm font-medium">
+        <div className="flex">
+          <button
+            type="button"
+            onClick={() => setTab('browse')}
+            className={`cursor-pointer border-b-2 px-4 py-2 transition ${
+              tab === 'browse'
+                ? 'border-brand-600 text-brand-600'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Browse Timetables
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('mine')}
+            className={`cursor-pointer border-b-2 px-4 py-2 transition ${
+              tab === 'mine'
+                ? 'border-brand-600 text-brand-600'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            My Courses
+          </button>
+        </div>
+
+        {isBrowsingOtherThanSaved && savedCohort && (
+          <button
+            type="button"
+            onClick={handleJumpToSavedCohort}
+            className="mb-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <BookmarkCheck size={13} />
+            My section: {savedCohort.department}
+            {savedCohort.level ? ` · ${savedCohort.level}` : ''}
+            {savedCohort.major ? ` · ${savedCohort.major}` : ''}
+          </button>
+        )}
       </div>
+
+      {filterNotice && (
+        <div className="mt-3">
+          <Notice kind="error">{filterNotice}</Notice>
+        </div>
+      )}
+
+      {exportNotice && (
+        <div
+          role="status"
+          className="mt-3 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-medium text-brand-900"
+        >
+          {exportNotice}
+        </div>
+      )}
 
       {/* Filter panel */}
       <section
@@ -458,7 +693,10 @@ export default function Schedules() {
                 <select
                   id="schedule-major"
                   value={major}
-                  onChange={(e) => setMajor(e.target.value)}
+                  onChange={(e) => {
+                    setFilterNotice('')
+                    setMajor(e.target.value)
+                  }}
                   disabled={!level}
                   className={`${inputCls} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
                 >
@@ -549,8 +787,9 @@ export default function Schedules() {
             {tab === 'browse' && department && (
               <button
                 type="button"
+                disabled={savingPref}
                 onClick={handleToggleSaveCohort}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition disabled:opacity-60 ${
                   isCurrentCohortSaved
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -563,11 +802,16 @@ export default function Schedules() {
             {!showQuickPicker && scheduledSessions.length > 0 && (
               <button
                 type="button"
+                disabled={exporting}
                 onClick={handleExportCalendar}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
               >
                 <Download size={13} />
-                Export .ics
+                {exporting
+                  ? 'Exporting…'
+                  : day || debouncedSearch.trim()
+                    ? 'Export filtered .ics'
+                    : 'Export .ics'}
               </button>
             )}
             {tab === 'browse' && department && (
@@ -607,8 +851,8 @@ export default function Schedules() {
                 Pick your department to view your timetable
               </h2>
               <p className="mt-0.5 text-xs text-slate-600">
-                Choose your school below, then narrow by level and section. You can save your
-                section so it opens automatically next time.
+                You can freely browse any UKH department, level, or section. Save your own section
+                once to personalize your Dashboard and My Courses.
               </p>
             </div>
             <button
@@ -643,6 +887,48 @@ export default function Schedules() {
         </section>
       ) : (
         <>
+          {/* Multi-section disambiguation prompt in My Courses */}
+          {tab === 'mine' && ambiguousCourses.length > 0 && !loadingSessions && (
+            <section
+              aria-label="Resolve multiple sections"
+              className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-4"
+            >
+              <p className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
+                <Pin size={14} />
+                Some of your enrolled courses appear in multiple sections
+              </p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Save your primary section under Browse Timetables, or pin your exact section below
+                so other cohorts’ sessions are hidden.
+              </p>
+              <div className="mt-3 space-y-2">
+                {ambiguousCourses.map((course) => (
+                  <div
+                    key={course.moduleCode}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-2 text-xs"
+                  >
+                    <span className="font-semibold text-navy-900">
+                      {course.moduleCode} · {course.moduleName}
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {course.sections.map((sec) => (
+                        <button
+                          key={sec.cohortKey}
+                          type="button"
+                          disabled={savingPref}
+                          onClick={() => handlePinSectionForCourse(sec.sessionIds)}
+                          className="cursor-pointer rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-60"
+                        >
+                          Use {sec.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Summary & conflict banner */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
             <p>
@@ -659,10 +945,14 @@ export default function Schedules() {
               )}
             </p>
             {hasMore && !loadingSessions && (
-              <p className="font-medium text-amber-700">
-                Showing first {sessions.length} sessions — narrow by department, level, or major for
-                a complete section view.
-              </p>
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={handleLoadMore}
+                className="cursor-pointer font-semibold text-brand-700 hover:underline disabled:opacity-60"
+              >
+                {loadingMore ? 'Loading more sessions…' : 'Load more sessions →'}
+              </button>
             )}
           </div>
 
@@ -683,7 +973,7 @@ export default function Schedules() {
           {sessionsError ? (
             <div className="mt-4">
               <Notice kind="error">{sessionsError}</Notice>
-              <button className={btnCls} onClick={() => loadSessions()}>
+              <button className={btnCls} onClick={() => loadFirstPage()}>
                 Try again
               </button>
             </div>
@@ -802,6 +1092,20 @@ export default function Schedules() {
                 </div>
               )}
 
+              {/* Bottom Load More button for >200 result sets */}
+              {hasMore && (
+                <div className="mt-5 flex justify-center">
+                  <button
+                    type="button"
+                    disabled={loadingMore}
+                    onClick={handleLoadMore}
+                    className={btnCls}
+                  >
+                    {loadingMore ? 'Loading more…' : 'Load more sessions'}
+                  </button>
+                </div>
+              )}
+
               {/* By appointment / flexible sessions */}
               {appointmentSessions.length > 0 && (
                 <section className="mt-6" aria-label="By appointment sessions">
@@ -841,9 +1145,9 @@ export default function Schedules() {
         open={plannerOpen}
         onClose={() => setPlannerOpen(false)}
         meta={meta}
-        initialDepartment={department}
-        initialLevel={level}
-        initialMajor={major}
+        initialDepartment={department || savedCohort?.department || ''}
+        initialLevel={department ? level : savedCohort?.level || ''}
+        initialMajor={department ? major : savedCohort?.major || ''}
       />
     </div>
   )
@@ -877,7 +1181,6 @@ function SessionCard({
       }`}
     >
       <div>
-        {/* Time + Room row */}
         <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
           <span className="inline-flex items-center gap-1 font-semibold text-navy-900">
             <Clock size={12} className="shrink-0 text-brand-600" />
@@ -892,7 +1195,6 @@ function SessionCard({
           )}
         </div>
 
-        {/* Code + Credits + Conflict pills */}
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           {session.moduleCode && (
             <span className="rounded-md bg-brand-600/10 px-1.5 py-0.5 text-[11px] font-bold tracking-tight text-brand-700">
@@ -918,7 +1220,6 @@ function SessionCard({
           )}
         </div>
 
-        {/* Module Name */}
         <h3
           className={`mt-2 font-semibold leading-snug text-slate-900 ${
             compact ? 'text-[13px]' : 'text-sm'
@@ -927,7 +1228,6 @@ function SessionCard({
           {session.moduleName}
         </h3>
 
-        {/* Instructor */}
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-600">
           <User size={12} className="shrink-0 text-slate-400" />
           <span className="truncate" title={session.moduleLeader}>
