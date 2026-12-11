@@ -116,7 +116,10 @@ class ScheduleApiIntegrationTest extends DatabaseTest {
         assertEquals("AY26-27 Semester I (V-08)", meta.get("termLabel").asText());
         assertEquals("AY26-27-S1-V08", meta.get("term").get("code").asText());
         assertEquals("2026-2027", meta.get("term").get("academicYear").asText());
-        assertFalse(meta.get("term").get("datesConfigured").asBoolean());
+        assertTrue(meta.get("term").get("datesConfigured").asBoolean());
+        assertEquals("2026-09-27", meta.get("term").get("startsOn").asText());
+        assertEquals("2026-12-24", meta.get("term").get("endsOn").asText());
+        assertEquals(7, meta.get("term").get("holidays").size());
         assertEquals(868, meta.get("totalSessions").asInt());
         assertEquals(10, meta.get("departments").size());
         assertEquals(6, meta.get("days").size());

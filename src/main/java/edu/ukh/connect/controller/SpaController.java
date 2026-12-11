@@ -8,8 +8,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class SpaController {
     /** React Router handles these paths after the browser loads the compiled application. */
     @GetMapping({"/", "/about", "/login", "/register", "/forgot-password", "/update-password",
-            "/dashboard", "/account", "/account/edit", "/profiles/{id}", "/clubs", "/clubs/{id}",
-            "/my-clubs", "/study-groups", "/study-groups/{id}", "/my-study-groups",
+            "/dashboard", "/calendar", "/account", "/account/edit", "/profiles/{id}", "/clubs",
+            "/clubs/{id}", "/my-clubs", "/study-groups", "/study-groups/{id}", "/my-study-groups",
             "/schedules", "/leader", "/admin", "/access-denied"})
     public String application() {
         return "forward:/index.html";

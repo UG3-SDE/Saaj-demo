@@ -21,6 +21,7 @@ interface PlanStudyGroupModalProps {
   initialDepartment: string
   initialLevel: string
   initialMajor: string
+  initialMeetingAt?: string
   initialLocation?: string
 }
 
@@ -54,6 +55,7 @@ export default function PlanStudyGroupModal({
   initialDepartment,
   initialLevel,
   initialMajor,
+  initialMeetingAt = '',
   initialLocation = '',
 }: PlanStudyGroupModalProps) {
   const navigate = useNavigate()
@@ -94,7 +96,7 @@ export default function PlanStudyGroupModal({
       setMajor(initialMajor)
       setSelectedModuleKey('')
       setTitle('')
-      setMeetingAt('')
+      setMeetingAt(initialMeetingAt)
       setSelectedSlotId('')
       setLocation(initialLocation)
       setCapacity('6')
@@ -109,7 +111,7 @@ export default function PlanStudyGroupModal({
       previousFocusRef.current.focus()
       previousFocusRef.current = null
     }
-  }, [open, initialDepartment, initialLevel, initialMajor, initialLocation])
+  }, [open, initialDepartment, initialLevel, initialMajor, initialMeetingAt, initialLocation])
 
   // Escape key & Tab focus trapping within modal dialog
   useEffect(() => {
