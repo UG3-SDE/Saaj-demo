@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ApiError, apiRequest, invalidateCsrfToken, setUnauthorizedListener } from './api'
 import { AuthContext, type SessionUser } from './authContext'
 
@@ -16,6 +16,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [isLeader, setIsLeader] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
+  const authGenRef = useRef(0)
 
   const applySession = useCallback((payload: SessionPayload | null) => {
     if (!payload) {
@@ -30,17 +31,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const refreshSession = useCallback(async (signal?: AbortSignal) => {
+    const gen = ++authGenRef.current
     try {
       const payload = await apiRequest<SessionPayload>('/api/auth/session', {
         method: 'GET',
         signal,
         suppressUnauthorizedEvent: true,
       })
+      if (signal?.aborted || gen !== authGenRef.current) return
       applySession(payload)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return
       }
+      if (signal?.aborted || gen !== authGenRef.current) return
       if (err instanceof ApiError && err.status === 401) {
         applySession(null)
         return
@@ -61,12 +65,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedListener(() => {
+      authGenRef.current += 1
+      invalidateCsrfToken()
       applySession(null)
     })
     return () => setUnauthorizedListener(null)
   }, [applySession])
 
   const login = useCallback(async (email: string, password: string): Promise<SessionUser> => {
+    const gen = ++authGenRef.current
     const payload = await apiRequest<SessionPayload>('/api/auth/login', {
       method: 'POST',
       body: { email, password },
@@ -74,7 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     // Login rotates the HTTP session ID and clears the old CSRF token on the server.
     invalidateCsrfToken()
-    applySession(payload)
+    if (gen === authGenRef.current) {
+      applySession(payload)
+    }
     return { id: payload.id, displayName: payload.displayName }
   }, [applySession])
 
@@ -97,13 +106,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         suppressUnauthorizedEvent: true,
       })
     } catch (err) {
+      // Only treat 401 (already logged out on server) as a terminated session.
+      // Any other error (5xx / network) keeps local state intact and rethrows so the UI
+      // never misleads the user into thinking their server session was terminated.
       if (!(err instanceof ApiError && err.status === 401)) {
         throw err
       }
-    } finally {
-      invalidateCsrfToken()
-      applySession(null)
     }
+    authGenRef.current += 1
+    invalidateCsrfToken()
+    applySession(null)
   }, [applySession])
 
   const requestPasswordRecovery = useCallback(async (email: string): Promise<void> => {
@@ -120,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       body: { token, password },
       suppressUnauthorizedEvent: true,
     })
+    authGenRef.current += 1
     invalidateCsrfToken()
     applySession(null)
   }, [applySession])

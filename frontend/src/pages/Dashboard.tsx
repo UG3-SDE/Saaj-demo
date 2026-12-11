@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Loading } from '../components/ProtectedRoute'
 import MyDay from '../components/academic-calendar/MyDay'
@@ -20,25 +20,48 @@ export default function Dashboard() {
   const [announcements, setAnnouncements] = useState<DashboardAnnouncement[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const dashGenRef = useRef(0)
 
-  const loadDashboard = useCallback(async () => {
-    if (!user) return
+  // Clear stale account data immediately when switching accounts
+  useEffect(() => {
+    dashGenRef.current += 1
+    setClubs([])
+    setGroups([])
+    setAnnouncements([])
+    setError('')
+    setLoading(Boolean(user?.id))
+  }, [user?.id])
+
+  const loadDashboard = useCallback(async (signal?: AbortSignal) => {
+    if (!user?.id) {
+      setLoading(false)
+      return
+    }
+    const gen = ++dashGenRef.current
     setLoading(true)
     setError('')
     try {
-      const overview = await fetchStudentDashboard(4)
+      const overview = await fetchStudentDashboard(4, signal)
+      if (signal?.aborted || gen !== dashGenRef.current) return
       setClubs(overview.clubs.filter((c) => c.is_member))
       setGroups(overview.upcomingGroups)
       setAnnouncements(overview.announcements)
-    } catch {
-      setError('Some campus information could not be loaded.')
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (!signal?.aborted && gen === dashGenRef.current) {
+        setError('Some campus information could not be loaded.')
+      }
     } finally {
-      setLoading(false)
+      if (!signal?.aborted && gen === dashGenRef.current) {
+        setLoading(false)
+      }
     }
-  }, [user])
+  }, [user?.id])
 
   useEffect(() => {
-    loadDashboard()
+    const controller = new AbortController()
+    loadDashboard(controller.signal)
+    return () => controller.abort()
   }, [loadDashboard])
 
   const [now, setNow] = useState(Date.now)
@@ -100,7 +123,7 @@ export default function Dashboard() {
       ) : error ? (
         <div className="board-panel">
           <Notice kind="error">{error}</Notice>
-          <button className="mt-4 cursor-pointer underline" onClick={loadDashboard}>
+          <button className="mt-4 cursor-pointer underline" onClick={() => loadDashboard()}>
             Try again
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Sparkles, X } from 'lucide-react'
 import { Field, Notice, btnCls, inputCls } from './ui'
@@ -20,22 +20,37 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
   const [shortDescription, setShortDescription] = useState('')
   const [description, setDescription] = useState('')
   const [myRequests, setMyRequests] = useState<ClubRequest[]>([])
+  const [loadingHistory, setLoadingHistory] = useState(false)
+  const [historyError, setHistoryError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+
+  const loadHistory = useCallback(async (signal?: AbortSignal) => {
+    setLoadingHistory(true)
+    setHistoryError('')
+    try {
+      const rows = await listMyClubRequests(signal)
+      if (!signal?.aborted) setMyRequests(rows)
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (!signal?.aborted) {
+        setMyRequests([])
+        setHistoryError(extractErrorMessage(err, 'Could not load your previous proposals.'))
+      }
+    } finally {
+      if (!signal?.aborted) setLoadingHistory(false)
+    }
+  }, [])
 
   useEffect(() => {
     if (!open) return
     setError('')
     setSuccess('')
     const controller = new AbortController()
-    listMyClubRequests(controller.signal)
-      .then((rows) => {
-        if (!controller.signal.aborted) setMyRequests(rows)
-      })
-      .catch(() => {})
+    loadHistory(controller.signal)
     return () => controller.abort()
-  }, [open])
+  }, [open, loadHistory])
 
   useEffect(() => {
     if (!open) return
@@ -179,7 +194,22 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
             </div>
           </form>
 
-          {myRequests.length > 0 && (
+          {historyError ? (
+            <section className="mt-6 border-t border-slate-100 pt-4" aria-label="My club proposals">
+              <Notice kind="error">{historyError}</Notice>
+              <button
+                type="button"
+                onClick={() => loadHistory()}
+                className="mt-2 cursor-pointer text-xs font-semibold text-brand-700 hover:underline"
+              >
+                Try again
+              </button>
+            </section>
+          ) : loadingHistory && myRequests.length === 0 ? (
+            <p className="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-500">
+              Loading your submitted proposals…
+            </p>
+          ) : myRequests.length > 0 && (
             <section className="mt-6 border-t border-slate-100 pt-4" aria-label="My club proposals">
               <h3 className="text-xs font-bold uppercase tracking-wider text-navy-900">
                 My Submitted Proposals ({myRequests.length})

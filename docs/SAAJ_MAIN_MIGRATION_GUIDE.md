@@ -111,12 +111,55 @@ Only a small set of shared files connect these modular features into the app she
 
 ---
 
-## 7. Main Repository Compatibility Risks
+## 7. Main Repository Compatibility Audit (Read-Only)
 
-1. **Account/Student table split:** `ClubRequestService` references `accounts(user_id)` and `students(user_id)`. Verify exact column names in `SAAJ` before porting `V7`/`V8`.
-2. **Study Group JSON field names:** `adapters.ts` and `studyGroups.ts` map `meetingAt` → `meeting_at`. If `SAAJ` exposes a different DTO shape, only `mapGroupDto` in `frontend/src/lib/studyGroups.ts` needs updating.
-3. **Browser-local Notifications:** `NotificationsBell` stores read IDs in `localStorage` keyed by `userId`. It is an activity feed, not a cross-device push notification system.
-4. **Academic Term Rollover:** `application.properties` is configured for verified UKH AY26–27 Semester I (`2026-09-27` to `2026-12-24`). Update `ukh.timetable.term-start-date`, `term-end-date`, and `holidays` for Semester II (`2027-02-07` onward).
+**Audited `UG3-SDE/SAAJ` commits:** `origin/main` at **`be1bc4f`** (and local team branch `feature/club-web-authenticated` at **`8e49748`**).
+
+### A. Authentication Architecture Divergence
+- **Demo (`Saaj-demo`):** Uses `IdentityService`, `BCryptPasswordEncoder`, `SessionIdentity`, and `IdentitySecurity` (`spring-boot-starter-security`) with server-side HTTP-only session cookies, CSRF rotation, and single-use recovery tokens.
+- **Main (`SAAJ`):** Introduces `AuthenticationService` and `PasswordHasher` (PBKDF2) currently placed at repository root `/service/` (outside `src/main/java/edu/ukh/connect/service/`) plus `src/main/java/edu/ukh/connect/security/AuthenticatedAccountResolver.java`. `pom.xml` currently includes `spring-security-core` rather than `spring-boot-starter-security`.
+- **Unified Integration Strategy:** Do not overwrite the team's `AuthenticationService`/`PasswordHasher`. First move `/service/{AuthenticationService,PasswordHasher}.java` into `src/main/java/edu/ukh/connect/service/`, decide as a team on a single password hashing algorithm (or support multi-prefix verification `{bcrypt}` / `{pbkdf2}` via Spring's `DelegatingPasswordEncoder`), and adapt `SpaController` + REST controllers to resolve the acting account through `AuthenticatedAccountResolver` or `SessionIdentity`.
+
+### B. Database Migration Collisions (Beyond Simple Renumbering)
+`SAAJ` `origin/main` already contains:
+- `V1__campus_schema.sql`
+- `V2__add_study_group_description.sql` (`alter table study_groups add column description text not null default '';`)
+- `V3__retain_announcement_moderation_history.sql` (adds `moderation_records.historical_announcement_id` + `on delete set null`)
+
+**Confirmed Collisions with `Saaj-demo`:**
+1. Demo `V4__portal_fields_and_indexes.sql` also adds `study_groups.description` → **must use `ADD COLUMN IF NOT EXISTS`** (or omit that column) when porting to `SAAJ` so existing data is preserved without duplicate-column failure.
+2. Demo `V3__account_recovery.sql` collides with Main `V3__retain_announcement_moderation_history.sql` → renumber Demo's unapplied migrations sequentially above Main's highest version (`V4+`).
+3. Before applying `V8__club_request_concurrency_guards.sql` (`uq_active_club_name`), run a pre-check query on `SAAJ` to confirm no duplicate active club names exist:
+   ```sql
+   select lower(trim(name)) as normalized_name, count(*)
+   from clubs
+   where archived = false
+   group by lower(trim(name))
+   having count(*) > 1;
+   ```
+
+### C. Backend Services Comparison
+- Both repositories share `AdminService`, `ClubService`, `GroupService`, and `AnnouncementService` under `edu.ukh.connect.service`.
+- `SAAJ` main additionally includes `DashboardService`, `MembershipService`, and `StudentService`.
+- `ClubRequestService` in `Saaj-demo` depends only on `AdminService` (`verifyAdmin`, `createClub`, `assignClubLeader`) and `JdbcTemplate` — it does not call `ClubService.joinClub` directly because `AdminService.assignClubLeader` atomically validates student existence, enrolls membership, and assigns leadership in one transaction.
+
+### D. Routing Transition (Thymeleaf vs React SPA)
+- `SAAJ` main currently serves server-rendered Thymeleaf views via `HomeController`, `ClubController`, and `AdminController` (overlapping `/`, `/clubs`, `/admin`).
+- During transition, either mount the React SPA under `/app/**` or retire Thymeleaf view controllers one vertical slice at a time while keeping `/api/**` strictly JSON.
+
+### E. Dependencies & Runtime Compatibility
+- Both repositories target **Java 21**, **Spring Boot 3.4.5**, **Spring Data JPA**, **Flyway**, and **PostgreSQL** (`16` in `SAAJ` main, `18` in `Saaj-demo` — all SQL migrations are standard PostgreSQL compatible with 16+).
+- `SAAJ` main includes `spring-boot-starter-thymeleaf` and `spring-security-core`; adding REST CSRF/session security requires `spring-boot-starter-security`.
+
+### F. Production Deployment Requirements & Semester Rollover
+- **Email Delivery:** The development recovery sink (`.migration-work/mail/`) is strictly for local testing and is **not** a production email delivery mechanism. Production requires an authenticated SMTP / transactional email provider and UKH university email verification / SSO policy alignment.
+- **Reverse Proxy & Rate Limiting:** Production deployments behind Nginx / Cloudflare / load balancers must configure `server.forward-headers-strategy=framework` and trusted proxy ranges so IP-based login/recovery rate limiting sees real client IPs rather than the proxy IP.
+- **Browser-Local Notifications:** `NotificationsBell` stores read IDs in `localStorage` keyed by `userId` (activity feed, not cross-device real-time push).
+- **Safe Semester Rollover Procedure:**
+  1. Keep `V5`–`V8` intact (never edit applied Flyway migrations).
+  2. Insert a new `academic_terms` row (e.g., `AY26-27-S2-V01`) with `active = true` and mark the prior term `active = false`.
+  3. Update `ukh.timetable.term-start-date`, `ukh.timetable.term-end-date`, and `ukh.timetable.holidays` in `application.properties` (or env vars) using verified official UKH ARO dates (e.g., Semester II starts `2027-02-07`).
+  4. Replace or version-scope `lecture_sessions` for the new semester and clear/flag outdated `student_timetable_pinned_sessions` cleanly (existing `outdated` detection in `SchedulePreferenceService` handles changed sections gracefully).
 
 ---
 

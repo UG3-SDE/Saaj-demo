@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -9,7 +10,7 @@ import {
   setUnauthorizedListener,
 } from '../src/lib/api'
 import { AuthContext } from '../src/lib/authContext'
-import { AuthProvider } from '../src/lib/auth'
+import { AuthProvider, useAuth } from '../src/lib/auth'
 import { ForgotPassword, Login, Register, UpdatePassword } from '../src/pages/AuthPages'
 import AdminDashboard from '../src/pages/AdminDashboard'
 import * as adminLib from '../src/lib/admin'
@@ -216,6 +217,53 @@ describe('Spring Boot AuthPages & Password Recovery', () => {
     await userEvent.type(screen.getByLabelText(/New password/i), 'updated-password-456')
     await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
     expect(await screen.findByText(/Your password has been updated/i)).toBeInTheDocument()
+  })
+
+  it('preserves local session state and rethrows when server logout fails with 500', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.endsWith('/api/auth/session')) {
+        return jsonResponse(200, { id: '42', displayName: 'Sara Ali', admin: false, leader: false })
+      }
+      if (url.endsWith('/api/auth/csrf')) {
+        return jsonResponse(200, { headerName: 'X-CSRF-TOKEN', token: 'csrf-tok' })
+      }
+      if (url.endsWith('/api/auth/logout')) {
+        return jsonResponse(500, { detail: 'Server error' })
+      }
+      return jsonResponse(404, {})
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    function LogoutProbe() {
+      const { user, logout } = useAuth()
+      const [errText, setErrText] = useState('')
+      return (
+        <div>
+          <span data-testid="probe-user">{user ? user.displayName : 'anon'}</span>
+          <button
+            type="button"
+            onClick={() => logout().catch(() => setErrText('logout-failed'))}
+          >
+            Trigger logout
+          </button>
+          {errText && <span>{errText}</span>}
+        </div>
+      )
+    }
+
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <LogoutProbe />
+        </AuthProvider>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('Sara Ali')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Trigger logout' }))
+    expect(await screen.findByText('logout-failed')).toBeInTheDocument()
+    expect(screen.getByTestId('probe-user')).toHaveTextContent('Sara Ali')
   })
 })
 

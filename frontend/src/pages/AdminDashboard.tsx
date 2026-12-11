@@ -48,6 +48,7 @@ export default function AdminDashboard() {
   const [groupLimit, setGroupLimit] = useState(10)
   const [moderationLog, setModerationLog] = useState<ModerationEntry[]>([])
   const [clubRequests, setClubRequests] = useState<ClubRequest[]>([])
+  const [clubRequestsError, setClubRequestsError] = useState('')
   const [clubLeaders, setClubLeaders] = useState<Person[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -65,9 +66,21 @@ export default function AdminDashboard() {
   // Direct moderation state (US-14)
   const [moderationReason, setModerationReason] = useState('')
 
+  const loadClubRequests = useCallback(async () => {
+    setClubRequestsError('')
+    try {
+      const rows = await listAdminClubRequests()
+      setClubRequests(rows)
+    } catch (err) {
+      setClubRequests([])
+      setClubRequestsError(errorMessage(err, 'Could not load club creation proposals.'))
+    }
+  }, [])
+
   const loadAdminData = useCallback(async () => {
     setLoading(true)
     setError('')
+    setClubRequestsError('')
     try {
       const [countsData, clubsList, studentsList, noticesList, groupsList, logEntries] =
         await Promise.all([
@@ -85,15 +98,13 @@ export default function AdminDashboard() {
       setAnnouncements(noticesList)
       setStudyGroups(groupsList)
       setModerationLog(logEntries)
-      listAdminClubRequests()
-        .then(setClubRequests)
-        .catch(() => setClubRequests([]))
+      await loadClubRequests()
     } catch (err) {
       setError(errorMessage(err, 'Failed to load administrator data.'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [loadClubRequests])
 
   useEffect(() => {
     if (isAdmin) loadAdminData()
@@ -363,7 +374,7 @@ export default function AdminDashboard() {
       )}
 
       {/* Student Club Proposals (US-11) */}
-      {clubRequests.length > 0 && (
+      {(clubRequests.length > 0 || clubRequestsError) && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -373,65 +384,81 @@ export default function AdminDashboard() {
                 or reject with a review reason.
               </p>
             </div>
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
-              {clubRequests.filter((r) => r.status === 'PENDING').length} pending
-            </span>
+            {!clubRequestsError && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">
+                {clubRequests.filter((r) => r.status === 'PENDING').length} pending
+              </span>
+            )}
           </div>
 
-          <div className="mt-4 space-y-3">
-            {clubRequests.map((req) => (
-              <div
-                key={req.id}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center"
+          {clubRequestsError ? (
+            <div className="mt-4 space-y-2">
+              <Notice kind="error">{clubRequestsError}</Notice>
+              <button
+                type="button"
+                onClick={() => loadClubRequests()}
+                className="cursor-pointer text-xs font-semibold text-brand-700 hover:underline"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <strong className="text-sm text-navy-900">{req.name}</strong>
-                    <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                      {req.category}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        req.status === 'APPROVED'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : req.status === 'REJECTED'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {req.status}
-                    </span>
+                Try again
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {clubRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm text-navy-900">{req.name}</strong>
+                      <span className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                        {req.category}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          req.status === 'APPROVED'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : req.status === 'REJECTED'
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {req.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-700">{req.description}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Proposed by <strong>{req.requesterName}</strong> · {formatBaghdad(req.createdAt)}
+                      {req.reviewerName ? ` · Reviewed by ${req.reviewerName}` : ''}
+                      {req.reviewNote ? ` · Note: ${req.reviewNote}` : ''}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-slate-700">{req.description}</p>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Proposed by <strong>{req.requesterName}</strong> · {formatBaghdad(req.createdAt)}
-                    {req.reviewNote ? ` · Note: ${req.reviewNote}` : ''}
-                  </p>
-                </div>
 
-                {req.status === 'PENDING' && (
-                  <div className="flex shrink-0 flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleApproveClubRequest(req)}
-                      className="cursor-pointer rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-                    >
-                      Approve &amp; Create
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleRejectClubRequest(req)}
-                      className="cursor-pointer rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+                  {req.status === 'PENDING' && (
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleApproveClubRequest(req)}
+                        className="cursor-pointer rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                      >
+                        Approve &amp; Create
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleRejectClubRequest(req)}
+                        className="cursor-pointer rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

@@ -9,6 +9,8 @@ export interface ClubRequest {
   shortDescription: string
   description: string
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  reviewedBy?: string | null
+  reviewerName?: string | null
   reviewNote: string
   createdClubId: string | null
   createdAt: string
