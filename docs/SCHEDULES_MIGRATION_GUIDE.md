@@ -73,7 +73,8 @@ This guide documents everything another developer needs to integrate the **UKH L
    ukh.timetable.term-end-date=
    ukh.timetable.holidays=
    ```
-   Leave blank until official UKH semester start/end dates and holidays are verified.
+   - Leave blank until official UKH semester start/end dates and holidays are verified (provisional single-week `.ics` exports are used when blank).
+   - When configured, values must be ISO-8601 (`YYYY-MM-DD`) and `term-start-date <= term-end-date`; malformed dates or inverted ranges are rejected at startup by `ScheduleReads`.
 5. **Rollback / recovery:** All 4 tables are strictly additive and isolated. If a non-production rollback is ever required, dropping the 4 timetable tables has zero impact on `accounts`, `students`, `clubs`, `announcements`, or `study_groups`.
 
 ---

@@ -45,6 +45,7 @@ import {
   saveTimetablePreferences,
   validateCohortAgainstMeta,
   type AcademicDay,
+  type AmbiguousCourseSection,
   type LectureSession,
   type SavedCohort,
   type ScheduleMeta,
@@ -96,6 +97,7 @@ export default function Schedules() {
   const [exporting, setExporting] = useState(false)
 
   const [sessions, setSessions] = useState<LectureSession[]>([])
+  const [unfilteredMineSessions, setUnfilteredMineSessions] = useState<LectureSession[]>([])
   const [page, setPage] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const [resultsTruncated, setResultsTruncated] = useState(false)
@@ -116,6 +118,7 @@ export default function Schedules() {
     setSavedCohort(loadSavedCohort(userId))
     setPinnedSessionIds([])
     setSessions([])
+    setUnfilteredMineSessions([])
     setHasMore(false)
     setResultsTruncated(false)
   }, [userId])
@@ -264,6 +267,9 @@ export default function Schedules() {
           )
           if (!signal?.aborted && gen === requestGenRef.current) {
             setSessions(allRes.items)
+            if (tab === 'mine' && !day && !debouncedSearch.trim()) {
+              setUnfilteredMineSessions(allRes.items)
+            }
             setHasMore(false)
             setResultsTruncated(allRes.truncated)
           }
@@ -309,6 +315,20 @@ export default function Schedules() {
       loadMoreControllerRef.current?.abort()
     }
   }, [loadFirstPage])
+
+  // Ensure pinned course labels remain visible for unpinning even when landing with a day/search filter
+  useEffect(() => {
+    if (tab !== 'mine' || pinnedSessionIds.length === 0 || unfilteredMineSessions.length > 0) return
+    const controller = new AbortController()
+    fetchAllSchedules({ mine: true }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted && !res.truncated) {
+          setUnfilteredMineSessions(res.items)
+        }
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [tab, pinnedSessionIds.length, unfilteredMineSessions.length])
 
   async function handleLoadMore() {
     if (loadingMore || !hasMore) return
@@ -438,16 +458,44 @@ export default function Schedules() {
     }
   }
 
-  async function handlePinSectionForCourse(moduleCode: string, sessionIdsToPin: string[]) {
+  async function handlePinSectionForCourse(moduleCode: string, section: AmbiguousCourseSection) {
     if (savingPref) return
     setSavingPref(true)
     setFilterNotice('')
     try {
+      // Always fetch complete unfiltered weekly sessions for both the target section and My Courses
+      // so active day or search filters never cause partial section pinning.
+      const [sectionRes, mineRes] = await Promise.all([
+        fetchAllSchedules({
+          department: section.department,
+          level: section.level,
+          major: section.major,
+        }),
+        fetchAllSchedules({ mine: true }),
+      ])
+
+      if (sectionRes.truncated || mineRes.truncated) {
+        setFilterNotice(
+          'Could not save section selection because timetable results were incomplete. Please try again.',
+        )
+        return
+      }
+
+      const normalizedCode = moduleCode.trim().toLowerCase()
+      const completeSectionSessionIds = sectionRes.items
+        .filter((s) => s.moduleCode.trim().toLowerCase() === normalizedCode)
+        .map((s) => s.id)
+
+      if (completeSectionSessionIds.length === 0) {
+        setFilterNotice(`No sessions found for ${moduleCode} in ${section.label}.`)
+        return
+      }
+
       const updatedPins = replacePinnedSectionForModule(
         pinnedSessionIds,
         moduleCode,
-        sessionIdsToPin,
-        sessions,
+        completeSectionSessionIds,
+        [...mineRes.items, ...sectionRes.items],
       )
       const saved = await saveTimetablePreferences({
         department: savedCohort?.department ?? '',
@@ -456,9 +504,15 @@ export default function Schedules() {
         pinnedSessionIds: updatedPins,
       })
       setPinnedSessionIds(saved.pinnedSessionIds)
+      setUnfilteredMineSessions(mineRes.items)
       await loadFirstPage()
     } catch (err) {
-      setFilterNotice(extractErrorMessage(err, 'Could not pin that section.'))
+      setFilterNotice(
+        extractErrorMessage(
+          err,
+          'Could not pin that section because complete weekly sessions could not be retrieved.',
+        ),
+      )
     } finally {
       setSavingPref(false)
     }
@@ -469,7 +523,15 @@ export default function Schedules() {
     setSavingPref(true)
     setFilterNotice('')
     try {
-      const updatedPins = removePinnedModule(pinnedSessionIds, moduleCode, sessions)
+      // Always resolve pinned session IDs against the complete unfiltered weekly My Courses set
+      const mineRes = await fetchAllSchedules({ mine: true })
+      if (mineRes.truncated) {
+        setFilterNotice(
+          'Could not remove pinned section because complete timetable results could not be loaded.',
+        )
+        return
+      }
+      const updatedPins = removePinnedModule(pinnedSessionIds, moduleCode, mineRes.items)
       const saved = await saveTimetablePreferences({
         department: savedCohort?.department ?? '',
         level: savedCohort?.level ?? '',
@@ -477,6 +539,7 @@ export default function Schedules() {
         pinnedSessionIds: updatedPins,
       })
       setPinnedSessionIds(saved.pinnedSessionIds)
+      setUnfilteredMineSessions(mineRes.items)
       await loadFirstPage()
     } catch (err) {
       setFilterNotice(extractErrorMessage(err, 'Could not remove pinned section.'))
@@ -593,8 +656,9 @@ export default function Schedules() {
   const pinnedModulesSummary = useMemo(() => {
     if (pinnedSessionIds.length === 0) return []
     const pinSet = new Set(pinnedSessionIds)
+    const source = unfilteredMineSessions.length > 0 ? unfilteredMineSessions : sessions
     const map = new Map<string, { code: string; label: string }>()
-    for (const s of sessions) {
+    for (const s of source) {
       if (!pinSet.has(s.id) || !s.moduleCode) continue
       const key = s.moduleCode.toLowerCase()
       if (!map.has(key)) {
@@ -605,7 +669,7 @@ export default function Schedules() {
       }
     }
     return [...map.values()]
-  }, [pinnedSessionIds, sessions])
+  }, [pinnedSessionIds, unfilteredMineSessions, sessions])
 
   // Only flag personal schedule conflicts when complete data is loaded for a single cohort or unambiguous My Courses
   const showConflictCheck =
@@ -1104,7 +1168,7 @@ export default function Schedules() {
                           key={sec.cohortKey}
                           type="button"
                           disabled={savingPref}
-                          onClick={() => handlePinSectionForCourse(course.moduleCode, sec.sessionIds)}
+                          onClick={() => handlePinSectionForCourse(course.moduleCode, sec)}
                           className="cursor-pointer rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-60"
                         >
                           Use {sec.label}

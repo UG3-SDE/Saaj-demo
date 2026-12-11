@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
 import Schedules from '../src/pages/Schedules'
@@ -366,6 +366,117 @@ describe('Schedules page pagination race & PlanStudyGroupModal error/truncation 
 
     expect(await screen.findByText(/Timetable data for this broad selection was truncated/i)).toBeVisible()
   })
+
+  it('pins and unpins complete weekly sessions even while a day or search filter is active', async () => {
+    const seSun: LectureSession = {
+      ...sampleSessions[0],
+      id: '10',
+      major: 'SE',
+      day: 'Sun',
+      room: 'F14',
+    }
+    const seTue: LectureSession = {
+      ...sampleSessions[0],
+      id: '11',
+      major: 'SE',
+      day: 'Tue',
+      room: 'F18',
+    }
+    const csSun: LectureSession = {
+      ...sampleSessions[0],
+      id: '12',
+      major: 'CS',
+      day: 'Sun',
+      room: 'S10',
+    }
+    const unrelatedLaw: LectureSession = {
+      ...sampleSessions[0],
+      id: '99',
+      departmentCode: 'LAW',
+      departmentName: 'Law',
+      level: 'UGI',
+      major: 'LAW',
+      moduleCode: 'LAW101',
+      moduleName: 'Constitutional Law',
+      day: 'Wed',
+    }
+
+    mocks.fetchTimetablePreferences.mockResolvedValue({
+      department: '',
+      level: '',
+      major: '',
+      pinnedSessionIds: ['99'],
+      outdated: false,
+    })
+
+    // Under ?tab=mine&day=Sun&search=F14, filtered view only shows Sunday sessions,
+    // while unfiltered section & mine fetches return the full week (Sun + Tue + Wed).
+    mocks.fetchAllSchedules.mockImplementation(async (filters) => {
+      if (filters?.department === 'CSE' && filters?.major === 'SE') {
+        return { items: [seSun, seTue], truncated: false }
+      }
+      if (filters?.mine && !filters?.day && !filters?.search) {
+        return { items: [seSun, seTue, csSun, unrelatedLaw], truncated: false }
+      }
+      return { items: [seSun, csSun], truncated: false }
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/schedules?tab=mine&day=Sun&search=Software']}>
+        <Schedules />
+      </MemoryRouter>,
+    )
+
+    // Pin SE section while day=Sun and search=Software are active
+    const pinBtn = await screen.findByRole('button', { name: /Use CSE · UGIII · SE/i })
+    fireEvent.click(pinBtn)
+
+    await waitFor(() => {
+      expect(mocks.saveTimetablePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pinnedSessionIds: ['99', '10', '11'], // Both Sun (10) AND Tue (11) saved, plus unrelated 99!
+        }),
+      )
+    })
+
+    // Now unpin CSE301 while still under active day=Sun & search filter -> removes BOTH 10 and 11, keeps 99
+    mocks.saveTimetablePreferences.mockClear()
+    const unpinBtn = await screen.findByRole('button', { name: /Unpin CSE301/i })
+    fireEvent.click(unpinBtn)
+
+    await waitFor(() => {
+      expect(mocks.saveTimetablePreferences).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pinnedSessionIds: ['99'],
+        }),
+      )
+    })
+  })
+
+  it('never saves partial section preferences when complete weekly retrieval fails or is truncated', async () => {
+    const seSun: LectureSession = { ...sampleSessions[0], id: '10', major: 'SE', day: 'Sun' }
+    const csSun: LectureSession = { ...sampleSessions[0], id: '12', major: 'CS', day: 'Sun' }
+
+    mocks.fetchAllSchedules.mockImplementation(async (filters) => {
+      if (filters?.department === 'CSE' && filters?.major === 'SE') {
+        return { items: [seSun], truncated: true }
+      }
+      return { items: [seSun, csSun], truncated: false }
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/schedules?tab=mine&day=Sun']}>
+        <Schedules />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: /Use CSE · UGIII · SE/i }))
+
+    expect(
+      await screen.findByText(/Could not save section selection because timetable results were incomplete/i),
+    ).toBeVisible()
+    expect(mocks.saveTimetablePreferences).not.toHaveBeenCalled()
+  })
 })
 
 describe('TodaysLecturesCard personalized logic, holidays, errors & account switch', () => {
@@ -436,5 +547,42 @@ describe('TodaysLecturesCard personalized logic, holidays, errors & account swit
 
     expect(await screen.findByText('Database Systems')).toBeVisible()
     expect(screen.queryByText('Network unavailable')).toBeNull()
+  })
+
+  it('hides ambiguous multi-section courses from confirmed dashboard lectures while keeping confirmed electives visible', async () => {
+    const ambiguousSe: LectureSession = { ...sampleSessions[0], id: '10', major: 'SE', day: 'Sun' }
+    const ambiguousCs: LectureSession = { ...sampleSessions[0], id: '11', major: 'CS', day: 'Sun' }
+    const confirmedElective: LectureSession = {
+      ...sampleSessions[1],
+      id: '20',
+      departmentCode: 'LAW',
+      moduleCode: 'LAW101',
+      moduleName: 'Constitutional Law',
+      day: 'Sun',
+      startTime: '11:00',
+      endTime: '12:30',
+    }
+    mocks.fetchAllSchedules.mockResolvedValueOnce({
+      items: [ambiguousSe, ambiguousCs, confirmedElective],
+      truncated: false,
+    })
+
+    const sundayMorning = Date.parse('2026-12-13T08:00:00+03:00')
+    render(
+      <MemoryRouter>
+        <TodaysLecturesCard userId="101" nowMs={sundayMorning} />
+      </MemoryRouter>,
+    )
+
+    // Confirmed elective remains visible
+    expect(await screen.findByText('Constitutional Law')).toBeVisible()
+    // Ambiguous CSE301 is NOT presented as a confirmed lecture
+    expect(screen.queryByText('Software Engineering')).toBeNull()
+    // Notification with direct link to /schedules?tab=mine is shown
+    expect(screen.getByText(/Section selection needed:/i)).toBeVisible()
+    expect(screen.getByRole('link', { name: /Choose my section/i })).toHaveAttribute(
+      'href',
+      '/schedules?tab=mine',
+    )
   })
 })
