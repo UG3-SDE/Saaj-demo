@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { RotateCcw, Search } from 'lucide-react'
+import { Plus, RotateCcw, Search } from 'lucide-react'
 import { Loading } from '../components/ProtectedRoute'
+import ProposeClubModal from '../components/ProposeClubModal'
 import { ClubCard } from '../components/clubs'
 import { Notice, btnCls, inputCls, secondaryBtnCls } from '../components/ui'
 import {
@@ -13,6 +14,7 @@ export default function Clubs() {
   const { clubs, error, reload } = useActiveClubs()
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [proposeOpen, setProposeOpen] = useState(false)
 
   if (error) {
     return (
@@ -47,9 +49,19 @@ export default function Clubs() {
             announcements.
           </p>
         </div>
-        <p className="text-xs font-medium text-slate-500" aria-live="polite">
-          {shown.length} {shown.length === 1 ? 'active club' : 'active clubs'}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs font-medium text-slate-500" aria-live="polite">
+            {shown.length} {shown.length === 1 ? 'active club' : 'active clubs'}
+          </p>
+          <button
+            type="button"
+            onClick={() => setProposeOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-700"
+          >
+            <Plus size={14} />
+            Propose a club
+          </button>
+        </div>
       </div>
 
       <form
@@ -137,6 +149,7 @@ export default function Clubs() {
           ))}
         </ul>
       )}
+      <ProposeClubModal open={proposeOpen} onClose={() => setProposeOpen(false)} />
     </div>
   )
 }

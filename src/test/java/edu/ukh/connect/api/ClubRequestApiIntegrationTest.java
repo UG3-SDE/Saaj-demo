@@ -1,0 +1,159 @@
+package edu.ukh.connect.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.ukh.connect.DatabaseTest;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Integration tests verifying Flyway V7 and US-11 club creation proposal/approval workflows.
+ */
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+class ClubRequestApiIntegrationTest extends DatabaseTest {
+
+    @Autowired private MockMvc mvc;
+    @Autowired private ObjectMapper json;
+    @Autowired private JdbcTemplate sql;
+
+    private record Actor(String id, MockHttpSession session) {}
+
+    private String csrf(MockHttpSession session) throws Exception {
+        return json.readTree(mvc.perform(get("/api/auth/csrf").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .get("token").asText();
+    }
+
+    private Actor registerAndLogin(String tag, String ip) throws Exception {
+        String email = tag + "-" + UUID.randomUUID().toString().substring(0, 8) + "@example.test";
+        String password = "secure-password-123";
+        MockHttpSession session = new MockHttpSession();
+
+        mvc.perform(post("/api/auth/register")
+                .with(req -> {
+                    req.setRemoteAddr(ip);
+                    return req;
+                })
+                .session(session)
+                .header("X-CSRF-TOKEN", csrf(session))
+                .contentType("application/json")
+                .content(json.writeValueAsString(Map.of(
+                        "email", email,
+                        "password", password,
+                        "displayName", "User " + tag))))
+                .andExpect(status().isCreated());
+
+        var login = mvc.perform(post("/api/auth/login")
+                .with(req -> {
+                    req.setRemoteAddr(ip);
+                    return req;
+                })
+                .session(session)
+                .header("X-CSRF-TOKEN", csrf(session))
+                .contentType("application/json")
+                .content(json.writeValueAsString(Map.of(
+                        "email", email,
+                        "password", password))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        String id = json.readTree(login.getResponse().getContentAsString()).get("id").asText();
+        return new Actor(id, session);
+    }
+
+    @Test
+    void studentProposesClubAdminApprovesAndAssignsFoundingLeaderAndRejectsWithReason() throws Exception {
+        Actor student = registerAndLogin("founder", "198.51.100.92");
+        Actor admin = registerAndLogin("govadmin", "198.51.100.93");
+        sql.update("insert into administrators(user_id) values (?) on conflict do nothing", Long.valueOf(admin.id()));
+
+        // Non-admin cannot view or approve admin club requests
+        mvc.perform(get("/api/admin/club-requests").session(student.session()))
+                .andExpect(status().isForbidden());
+
+        // Student submits a new club proposal
+        String clubName = "UKH Quantum Computing " + UUID.randomUUID().toString().substring(0, 6);
+        JsonNode created = json.readTree(mvc.perform(post("/api/club-requests")
+                        .session(student.session())
+                        .header("X-CSRF-TOKEN", csrf(student.session()))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "name", clubName,
+                                "category", "Technology",
+                                "shortDescription", "Quantum algorithms study",
+                                "description", "Weekly workshops on quantum circuits and Qiskit."))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+
+        String reqId = created.get("id").asText();
+        assertEquals("PENDING", created.get("status").asText());
+
+        // Duplicate pending proposal name is rejected with 409
+        mvc.perform(post("/api/club-requests")
+                        .session(student.session())
+                        .header("X-CSRF-TOKEN", csrf(student.session()))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "name", clubName,
+                                "category", "Technology",
+                                "shortDescription", "Dup",
+                                "description", "Duplicate name test."))))
+                .andExpect(status().isConflict());
+
+        // Admin approves proposal -> creates active club and assigns student as leader
+        JsonNode approved = json.readTree(mvc.perform(post("/api/admin/club-requests/" + reqId + "/approve")
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", csrf(admin.session()))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("reason", "Approved for AY26-27"))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+
+        assertEquals("APPROVED", approved.get("status").asText());
+        assertNotNull(approved.get("createdClubId"));
+        String newClubId = approved.get("createdClubId").asText();
+
+        // Verify the created club exists and student is now its leader
+        JsonNode clubDetail = json.readTree(mvc.perform(get("/api/clubs/" + newClubId)
+                        .session(student.session()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertEquals(clubName, clubDetail.get("name").asText());
+        assertTrue(clubDetail.get("member").asBoolean());
+        assertTrue(clubDetail.get("leader").asBoolean());
+
+        // Second proposal rejected with required reason
+        JsonNode second = json.readTree(mvc.perform(post("/api/club-requests")
+                        .session(student.session())
+                        .header("X-CSRF-TOKEN", csrf(student.session()))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "name", "Temp Proposal " + UUID.randomUUID().toString().substring(0, 6),
+                                "category", "Other",
+                                "shortDescription", "Short",
+                                "description", "Testing rejection workflow."))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString());
+
+        JsonNode rejected = json.readTree(mvc.perform(post("/api/admin/club-requests/" + second.get("id").asText() + "/reject")
+                        .session(admin.session())
+                        .header("X-CSRF-TOKEN", csrf(admin.session()))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of("reason", "Overlaps with existing club"))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString());
+        assertEquals("REJECTED", rejected.get("status").asText());
+        assertEquals("Overlaps with existing club", rejected.get("reviewNote").asText());
+    }
+}

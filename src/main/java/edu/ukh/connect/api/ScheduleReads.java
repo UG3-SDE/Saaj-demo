@@ -4,18 +4,25 @@ import edu.ukh.connect.api.PortalReads.Page;
 import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -33,6 +40,8 @@ public class ScheduleReads {
     public static final int MAX_PAGE_INDEX = 100_000;
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+    private static final ZoneId BAGHDAD_ZONE = ZoneId.of("Asia/Baghdad");
+    private static final Pattern ROOM_NUMBER_PATTERN = Pattern.compile("^([A-Za-z]+)(\\d+)(.*)$");
     private static final List<String> ACADEMIC_DAYS = List.of("Sat", "Sun", "Mon", "Tue", "Wed", "Thu");
     private static final Map<String, Integer> LEVEL_RANK = Map.ofEntries(
             Map.entry("FND", 1),
@@ -93,6 +102,29 @@ public class ScheduleReads {
             String room,
             String moduleLeader,
             boolean byAppointment) {
+    }
+
+    /** Availability status for a single campus classroom at a requested day and time. */
+    public record RoomAvailability(
+            String room,
+            String building,
+            boolean freeNow,
+            String freeUntil,
+            Integer freeMinutes,
+            String nextModule,
+            String occupiedUntil,
+            String currentModule) {
+    }
+
+    /** Response payload for the Empty Classroom Finder endpoint. */
+    public record FreeRoomsResponse(
+            String day,
+            String time,
+            String termLabel,
+            int freeCount,
+            int occupiedCount,
+            List<String> buildings,
+            List<RoomAvailability> rooms) {
     }
 
     private final JdbcTemplate sql;
@@ -319,6 +351,189 @@ public class ScheduleReads {
 
         List<LectureSessionView> rows = sql.query(query, ScheduleReads::mapSession, args);
         return new Page<>(List.copyOf(rows.subList(0, Math.min(size, rows.size()))), rows.size() > size);
+    }
+
+    /**
+     * Computes classroom availability across all known campus rooms for a given UKH academic day
+     * and time (defaulting to current Asia/Baghdad day/time, or Saturday 09:00 on Fridays).
+     *
+     * @param day optional UKH academic day ({@code Sat}–{@code Thu})
+     * @param time optional wall-clock time in {@code HH:mm} format
+     * @return sorted room availability (free rooms first by longest window, then occupied rooms)
+     * @throws IllegalArgumentException if {@code day} or {@code time} is invalid
+     */
+    public FreeRoomsResponse freeRooms(String day, String time) {
+        ZonedDateTime nowBaghdad = ZonedDateTime.now(BAGHDAD_ZONE);
+        String safeDay = clean(day);
+        String safeTime = clean(time);
+
+        String canonicalDay;
+        boolean defaultedFromFriday = false;
+        if (safeDay.isEmpty()) {
+            String todayShort = nowBaghdad.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH);
+            if (ACADEMIC_DAYS.contains(todayShort)) {
+                canonicalDay = todayShort;
+            } else {
+                canonicalDay = "Sat";
+                defaultedFromFriday = true;
+            }
+        } else {
+            canonicalDay = ACADEMIC_DAYS.stream()
+                    .filter(d -> d.equalsIgnoreCase(safeDay))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Invalid day filter. Use Sat through Thu."));
+        }
+
+        LocalTime queryTime;
+        if (safeTime.isEmpty()) {
+            queryTime = defaultedFromFriday
+                    ? LocalTime.of(9, 0)
+                    : nowBaghdad.toLocalTime().withSecond(0).withNano(0);
+        } else {
+            try {
+                queryTime = LocalTime.parse(safeTime, HH_MM);
+            } catch (DateTimeParseException ex) {
+                throw new IllegalArgumentException("Invalid time format. Expected HH:mm (24-hour).", ex);
+            }
+        }
+
+        List<String> allRooms = sql.queryForList("""
+                select distinct trim(room) as room
+                from lecture_sessions
+                where trim(room) <> '' and lower(trim(room)) <> 'tba'
+                """, String.class);
+
+        record Slot(String room, LocalTime start, LocalTime end, String moduleLabel) {}
+        List<Slot> daySlots = sql.query("""
+                select trim(room) as room, start_time, end_time,
+                       case when trim(module_code) <> '' and lower(trim(module_code)) <> 'tba'
+                            then trim(module_code) || ' · ' || trim(module_name)
+                            else trim(module_name)
+                       end as module_label
+                from lecture_sessions
+                where by_appointment = false
+                  and day_of_week = ?
+                  and trim(room) <> ''
+                  and lower(trim(room)) <> 'tba'
+                  and start_time is not null
+                  and end_time is not null
+                order by room, start_time, end_time
+                """, (rs, idx) -> new Slot(
+                rs.getString("room"),
+                rs.getObject("start_time", LocalTime.class),
+                rs.getObject("end_time", LocalTime.class),
+                rs.getString("module_label")), canonicalDay);
+
+        Map<String, List<Slot>> slotsByRoom = new LinkedHashMap<>();
+        for (Slot slot : daySlots) {
+            slotsByRoom.computeIfAbsent(slot.room(), k -> new ArrayList<>()).add(slot);
+        }
+
+        Set<String> buildingSet = new LinkedHashSet<>();
+        List<RoomAvailability> availabilities = new ArrayList<>(allRooms.size());
+        int freeCount = 0;
+        int occupiedCount = 0;
+
+        for (String room : allRooms) {
+            String building = extractBuilding(room);
+            buildingSet.add(building);
+            List<Slot> roomSlots = slotsByRoom.getOrDefault(room, List.of());
+
+            Slot active = null;
+            LocalTime busyUntil = null;
+            for (Slot s : roomSlots) {
+                if (!queryTime.isBefore(s.start()) && queryTime.isBefore(s.end())) {
+                    if (active == null) {
+                        active = s;
+                    }
+                    if (busyUntil == null || s.end().isAfter(busyUntil)) {
+                        busyUntil = s.end();
+                    }
+                } else if (busyUntil != null && !s.start().isAfter(busyUntil) && s.end().isAfter(busyUntil)) {
+                    // Extend busy window through back-to-back lectures with zero gap
+                    busyUntil = s.end();
+                }
+            }
+
+            if (active != null && busyUntil != null) {
+                occupiedCount++;
+                availabilities.add(new RoomAvailability(
+                        room,
+                        building,
+                        false,
+                        null,
+                        null,
+                        null,
+                        busyUntil.format(HH_MM),
+                        active.moduleLabel()));
+            } else {
+                freeCount++;
+                Slot next = null;
+                for (Slot s : roomSlots) {
+                    if (s.start().isAfter(queryTime)) {
+                        next = s;
+                        break;
+                    }
+                }
+                String freeUntil = next == null ? null : next.start().format(HH_MM);
+                Integer freeMinutes = next == null ? null : (int) Duration.between(queryTime, next.start()).toMinutes();
+                String nextModule = next == null ? null : next.moduleLabel();
+                availabilities.add(new RoomAvailability(
+                        room,
+                        building,
+                        true,
+                        freeUntil,
+                        freeMinutes,
+                        nextModule,
+                        null,
+                        null));
+            }
+        }
+
+        availabilities.sort(Comparator
+                .comparing(RoomAvailability::freeNow).reversed()
+                .thenComparing((RoomAvailability r) -> {
+                    if (r.freeNow()) {
+                        return r.freeMinutes() == null ? Integer.MIN_VALUE : -r.freeMinutes();
+                    }
+                    return r.occupiedUntil() == null ? Integer.MAX_VALUE : LocalTime.parse(r.occupiedUntil(), HH_MM).toSecondOfDay();
+                })
+                .thenComparing(RoomAvailability::room, ScheduleReads::compareRoomNames));
+
+        List<String> sortedBuildings = buildingSet.stream().sorted().toList();
+        TermConfig term = loadActiveTerm();
+        return new FreeRoomsResponse(
+                canonicalDay,
+                queryTime.format(HH_MM),
+                term.label(),
+                freeCount,
+                occupiedCount,
+                sortedBuildings,
+                List.copyOf(availabilities));
+    }
+
+    private static String extractBuilding(String room) {
+        if (room == null || room.isEmpty()) {
+            return "Other";
+        }
+        char first = Character.toUpperCase(room.charAt(0));
+        return Character.isLetter(first) ? String.valueOf(first) : "Other";
+    }
+
+    private static int compareRoomNames(String a, String b) {
+        Matcher ma = ROOM_NUMBER_PATTERN.matcher(a);
+        Matcher mb = ROOM_NUMBER_PATTERN.matcher(b);
+        if (ma.matches() && mb.matches()) {
+            int prefixCmp = ma.group(1).compareToIgnoreCase(mb.group(1));
+            if (prefixCmp != 0) {
+                return prefixCmp;
+            }
+            int numCmp = Integer.compare(Integer.parseInt(ma.group(2)), Integer.parseInt(mb.group(2)));
+            if (numCmp != 0) {
+                return numCmp;
+            }
+        }
+        return a.compareToIgnoreCase(b);
     }
 
     private TermConfig loadActiveTerm() {

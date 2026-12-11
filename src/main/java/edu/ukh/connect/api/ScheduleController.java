@@ -2,6 +2,7 @@ package edu.ukh.connect.api;
 
 import edu.ukh.connect.api.PortalReads.Page;
 import edu.ukh.connect.api.SchedulePreferenceService.TimetablePreferenceView;
+import edu.ukh.connect.api.ScheduleReads.FreeRoomsResponse;
 import edu.ukh.connect.api.ScheduleReads.LectureSessionView;
 import edu.ukh.connect.api.ScheduleReads.ScheduleMeta;
 import edu.ukh.connect.identity.IdentityService.SessionIdentity;
@@ -64,6 +65,15 @@ public class ScheduleController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "200") int size) {
         return reads.sessions(principal.id(), mine, department, level, major, day, search, page, size);
+    }
+
+    /** Returns university-wide classroom availability for a given UKH day and time. */
+    @GetMapping("/rooms/free")
+    @Transactional(readOnly = true)
+    public FreeRoomsResponse freeRooms(
+            @RequestParam(defaultValue = "") String day,
+            @RequestParam(defaultValue = "") String time) {
+        return reads.freeRooms(day, time);
     }
 
     /** Returns the authenticated student's saved primary timetable cohort and pinned sessions. */
