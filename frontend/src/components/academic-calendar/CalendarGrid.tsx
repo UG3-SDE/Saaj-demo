@@ -1,5 +1,6 @@
 import { AlertTriangle, BookOpen, Clock, MapPin, Sparkles, Users } from 'lucide-react'
 import {
+  baghdadIsoToMs,
   buildDailyTimelineGaps,
   filterEventsForDate,
   formatBaghdadLongDate,
@@ -16,6 +17,7 @@ interface CalendarGridProps {
   view: 'day' | 'week' | 'month'
   anchorDateIso: string
   todayIso: string
+  nowMs?: number
   events: AcademicEvent[]
   conflicts: Map<string, EventConflictInfo>
   holidays: readonly string[]
@@ -143,6 +145,7 @@ export default function CalendarGrid({
   view,
   anchorDateIso,
   todayIso,
+  nowMs = Date.now(),
   events,
   conflicts,
   holidays,
@@ -215,25 +218,33 @@ export default function CalendarGrid({
                 <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-500">
                   Available timetable gaps
                 </p>
-                {gaps.map((gap) => (
-                  <div
-                    key={gap.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="font-medium text-emerald-950">
-                      {gap.startTime}–{gap.endTime} ({gap.durationMinutes} min between{' '}
-                      {gap.beforeTitle} and {gap.afterTitle})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onPlanGap(gap)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-900 px-3 py-1 font-semibold text-white hover:bg-emerald-800"
+                {gaps.map((gap) => {
+                  const expired = baghdadIsoToMs(gap.dateIso, gap.startTime) <= nowMs
+                  return (
+                    <div
+                      key={gap.id}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                        expired
+                          ? 'border-slate-200 bg-slate-50/70 opacity-75'
+                          : 'border-emerald-200 bg-emerald-50/60'
+                      }`}
                     >
-                      <Sparkles size={11} />
-                      Plan study group
-                    </button>
-                  </div>
-                ))}
+                      <span className={expired ? 'font-medium text-slate-600' : 'font-medium text-emerald-950'}>
+                        {gap.startTime}–{gap.endTime} ({gap.durationMinutes} min between{' '}
+                        {gap.beforeTitle} and {gap.afterTitle}){expired ? ' · passed' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={expired}
+                        onClick={() => onPlanGap(gap)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-900 px-3 py-1 font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+                      >
+                        <Sparkles size={11} />
+                        {expired ? 'Gap passed' : 'Plan study group'}
+                      </button>
+                    </div>
+                  )
+                })}
               </div>
             )}
           </div>

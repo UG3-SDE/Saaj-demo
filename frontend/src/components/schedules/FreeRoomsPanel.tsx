@@ -31,6 +31,7 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
     today ? currentBaghdadTimeString() : '09:00',
   )
   const [buildingFilter, setBuildingFilter] = useState<string>('')
+  const [minDuration, setMinDuration] = useState<number>(0)
   const [roomSearch, setRoomSearch] = useState<string>('')
   const [showOccupied, setShowOccupied] = useState(false)
 
@@ -78,10 +79,12 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
       return true
     })
     return {
-      free: matches.filter((r) => r.freeNow),
+      free: matches.filter(
+        (r) => r.freeNow && (minDuration === 0 || r.freeMinutes === null || r.freeMinutes >= minDuration),
+      ),
       occupied: matches.filter((r) => !r.freeNow),
     }
-  }, [data, buildingFilter, roomSearch])
+  }, [data, buildingFilter, roomSearch, minDuration])
 
   return (
     <div className="mt-4">
@@ -172,7 +175,7 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
           </div>
         </div>
 
-        {/* Quick time presets */}
+        {/* Quick time presets + minimum free duration filter */}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick times">
             <span className="text-xs font-medium text-slate-500">Quick time:</span>
@@ -192,11 +195,37 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-slate-500">
-            Based on scheduled lectures · Ad-hoc room bookings are not tracked.
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="free-room-duration" className="text-xs font-medium text-slate-600">
+              Min window:
+            </label>
+            <select
+              id="free-room-duration"
+              value={minDuration}
+              onChange={(e) => setMinDuration(Number(e.target.value))}
+              className="rounded-lg border border-slate-200 bg-white/80 px-2 py-1 text-xs font-semibold text-navy-950"
+            >
+              <option value={0}>Any duration</option>
+              <option value={30}>30+ min</option>
+              <option value={60}>60+ min</option>
+              <option value={90}>90+ min</option>
+              <option value={120}>2+ hours</option>
+            </select>
+          </div>
         </div>
+        <p className="mt-2 text-[11px] text-slate-600">
+          Based on weekly scheduled lectures only — does not reflect live physical occupancy,
+          ad-hoc room bookings, or guarantee classroom access.
+        </p>
       </section>
+
+      {data && (data.holidayToday || data.inActiveTerm === false) && (
+        <div className="mt-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-950">
+          {data.holidayToday
+            ? `Today (${data.todayDate}) is a UKH Recognised Holiday. Regular lectures are not running, and campus buildings may have restricted access.`
+            : `Today (${data.todayDate}) is outside regular ${data.termLabel} teaching dates. Weekly lecture schedules shown below may not reflect current campus occupancy.`}
+        </div>
+      )}
 
       {/* Results */}
       {error ? (

@@ -98,4 +98,27 @@ describe('FreeRoomsPanel', () => {
     expect(await screen.findByText('Service unavailable')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible()
   })
+
+  it('filters by minimum free duration window and shows holiday notice when holidayToday is true', async () => {
+    mocks.fetchFreeRooms.mockResolvedValueOnce({
+      ...sampleResponse,
+      todayDate: '2026-12-25',
+      holidayToday: true,
+      inActiveTerm: false,
+      rooms: [
+        { ...sampleResponse.rooms[0], room: 'F14', freeMinutes: 30 },
+        { ...sampleResponse.rooms[1], room: 'F21', freeMinutes: null },
+      ],
+    })
+    render(<FreeRoomsPanel onPlanInRoom={vi.fn()} />)
+
+    expect(await screen.findByText(/UKH Recognised Holiday/i)).toBeVisible()
+    expect(screen.getByText('F14')).toBeVisible()
+    expect(screen.getByText('F21')).toBeVisible()
+
+    // Require 60+ min -> F14 (30 min) is filtered out, F21 (rest of day) stays
+    fireEvent.change(screen.getByLabelText(/Min window/i), { target: { value: '60' } })
+    expect(screen.queryByText('F14')).toBeNull()
+    expect(screen.getByText('F21')).toBeVisible()
+  })
 })

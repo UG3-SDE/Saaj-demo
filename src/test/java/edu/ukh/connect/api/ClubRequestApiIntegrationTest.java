@@ -3,8 +3,15 @@ package edu.ukh.connect.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.ukh.connect.DatabaseTest;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -26,6 +33,7 @@ class ClubRequestApiIntegrationTest extends DatabaseTest {
     @Autowired private MockMvc mvc;
     @Autowired private ObjectMapper json;
     @Autowired private JdbcTemplate sql;
+    @Autowired private ClubRequestService clubRequestService;
 
     private record Actor(String id, MockHttpSession session) {}
 
@@ -121,6 +129,8 @@ class ClubRequestApiIntegrationTest extends DatabaseTest {
                 .andReturn().getResponse().getContentAsString());
 
         assertEquals("APPROVED", approved.get("status").asText());
+        assertEquals(admin.id(), approved.get("reviewedBy").asText());
+        assertEquals("User govadmin", approved.get("reviewerName").asText());
         assertNotNull(approved.get("createdClubId"));
         String newClubId = approved.get("createdClubId").asText();
 
@@ -155,5 +165,105 @@ class ClubRequestApiIntegrationTest extends DatabaseTest {
                 .andReturn().getResponse().getContentAsString());
         assertEquals("REJECTED", rejected.get("status").asText());
         assertEquals("Overlaps with existing club", rejected.get("reviewNote").asText());
+        assertEquals(admin.id(), rejected.get("reviewedBy").asText());
+    }
+
+    @Test
+    void concurrentApproveAndRejectAreAtomicAndNeverCreateDuplicateClubs() throws Exception {
+        Actor student = registerAndLogin("race-student", "198.51.100.94");
+        Actor admin1 = registerAndLogin("race-admin1", "198.51.100.95");
+        Actor admin2 = registerAndLogin("race-admin2", "198.51.100.96");
+        sql.update("insert into administrators(user_id) values (?) on conflict do nothing", Long.valueOf(admin1.id()));
+        sql.update("insert into administrators(user_id) values (?) on conflict do nothing", Long.valueOf(admin2.id()));
+
+        // 1. Concurrent approve + approve on the same pending proposal
+        String name1 = "Concurrent Club A " + UUID.randomUUID().toString().substring(0, 6);
+        var req1 = clubRequestService.submitRequest(
+                Long.valueOf(student.id()), name1, "Technology", "Race test", "Testing double approval lock.");
+        Long req1Id = Long.valueOf(req1.id());
+
+        int[] doubleApprove = runConcurrentPair(
+                () -> clubRequestService.approve(Long.valueOf(admin1.id()), req1Id, "Admin 1 approves"),
+                () -> clubRequestService.approve(Long.valueOf(admin2.id()), req1Id, "Admin 2 approves"));
+        assertEquals(1, doubleApprove[0], "Exactly one concurrent approve must succeed");
+        assertEquals(1, doubleApprove[1], "The losing concurrent approve must fail cleanly");
+
+        Integer clubCount1 = sql.queryForObject(
+                "select count(*) from clubs where lower(trim(name)) = lower(?)", Integer.class, name1);
+        assertEquals(1, clubCount1, "Must create exactly one club under concurrent approvals");
+
+        // 2. Concurrent approve + reject on the same pending proposal
+        String name2 = "Concurrent Club B " + UUID.randomUUID().toString().substring(0, 6);
+        var req2 = clubRequestService.submitRequest(
+                Long.valueOf(student.id()), name2, "Academic", "Race test 2", "Testing approve vs reject lock.");
+        Long req2Id = Long.valueOf(req2.id());
+
+        int[] approveVsReject = runConcurrentPair(
+                () -> clubRequestService.approve(Long.valueOf(admin1.id()), req2Id, "Approved"),
+                () -> clubRequestService.reject(Long.valueOf(admin2.id()), req2Id, "Rejected"));
+        assertEquals(1, approveVsReject[0], "Exactly one of concurrent approve/reject must succeed");
+        assertEquals(1, approveVsReject[1], "The losing operation must fail cleanly");
+
+        String finalStatus = sql.queryForObject(
+                "select status from club_creation_requests where request_id = ?", String.class, req2Id);
+        Integer clubCount2 = sql.queryForObject(
+                "select count(*) from clubs where lower(trim(name)) = lower(?)", Integer.class, name2);
+        if ("APPROVED".equals(finalStatus)) {
+            assertEquals(1, clubCount2);
+        } else {
+            assertEquals("REJECTED", finalStatus);
+            assertEquals(0, clubCount2, "Rejected proposal must leave zero clubs");
+        }
+
+        // 3. Concurrent duplicate submissions with the same club name
+        String dupName = "Concurrent Dup " + UUID.randomUUID().toString().substring(0, 6);
+        int[] dupSubmit = runConcurrentPair(
+                () -> clubRequestService.submitRequest(Long.valueOf(student.id()), dupName, "Sports", "", "Desc 1"),
+                () -> clubRequestService.submitRequest(Long.valueOf(student.id()), dupName, "Sports", "", "Desc 2"));
+        assertEquals(1, dupSubmit[0], "Exactly one concurrent submission with same name must succeed");
+        assertEquals(1, dupSubmit[1], "Duplicate concurrent submission must be rejected");
+    }
+
+    private int[] runConcurrentPair(Callable<?> first, Callable<?> second) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Boolean>> futures = List.of(
+                    pool.submit(() -> {
+                        ready.countDown();
+                        start.await(10, TimeUnit.SECONDS);
+                        try {
+                            first.call();
+                            return true;
+                        } catch (IllegalStateException ex) {
+                            return false;
+                        }
+                    }),
+                    pool.submit(() -> {
+                        ready.countDown();
+                        start.await(10, TimeUnit.SECONDS);
+                        try {
+                            second.call();
+                            return true;
+                        } catch (IllegalStateException ex) {
+                            return false;
+                        }
+                    }));
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            int succeeded = 0;
+            int rejected = 0;
+            for (Future<Boolean> f : futures) {
+                if (f.get(30, TimeUnit.SECONDS)) {
+                    succeeded++;
+                } else {
+                    rejected++;
+                }
+            }
+            return new int[] {succeeded, rejected};
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

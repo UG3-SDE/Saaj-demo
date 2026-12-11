@@ -101,7 +101,8 @@ export default function AcademicCalendar() {
     }
   }, [view, anchorDateIso])
 
-  const rangeEvents = useMemo(() => {
+  // Compute ALL events in range BEFORE presentation category filters so conflicts are never concealed
+  const allRangeEvents = useMemo(() => {
     const lectures = expandLecturesForRange(
       data.lectureSessions,
       range.startIso,
@@ -112,9 +113,7 @@ export default function AcademicCalendar() {
     const groups = adaptStudyGroupsToEvents(data.studyGroups, nowMs).filter(
       (g) => g.dateIso >= range.startIso && g.dateIso <= range.endIso,
     )
-    return sortAcademicEvents(deduplicateAcademicEvents([...lectures, ...groups])).filter((e) =>
-      enabledCategories.has(e.category),
-    )
+    return sortAcademicEvents(deduplicateAcademicEvents([...lectures, ...groups]))
   }, [
     data.lectureSessions,
     data.studyGroups,
@@ -122,10 +121,14 @@ export default function AcademicCalendar() {
     range.startIso,
     range.endIso,
     nowMs,
-    enabledCategories,
   ])
 
-  const conflicts = useMemo(() => detectAcademicConflicts(rangeEvents), [rangeEvents])
+  const conflicts = useMemo(() => detectAcademicConflicts(allRangeEvents), [allRangeEvents])
+
+  const rangeEvents = useMemo(
+    () => allRangeEvents.filter((e) => enabledCategories.has(e.category)),
+    [allRangeEvents, enabledCategories],
+  )
 
   const handlePrev = () => {
     if (view === 'day') setAnchorDateIso((d) => addDaysIso(d, -1))
@@ -357,6 +360,7 @@ export default function AcademicCalendar() {
           view={view}
           anchorDateIso={anchorDateIso}
           todayIso={todayIso}
+          nowMs={nowMs}
           events={rangeEvents}
           conflicts={conflicts}
           holidays={data.term?.holidays ?? []}

@@ -13,7 +13,7 @@ import {
   type ScheduleMeta,
   type TermConfig,
 } from '../schedules'
-import { listStudyGroups, type StudyGroup } from '../studyGroups'
+import { listMyStudyGroups, type StudyGroup } from '../studyGroups'
 
 export interface AcademicCalendarDataState {
   meta: ScheduleMeta | null
@@ -148,9 +148,9 @@ export function useAcademicCalendarData(userId: string): AcademicCalendarDataSta
 
       const loadGroups = async () => {
         try {
-          const all = await listStudyGroups()
+          const mine = await listMyStudyGroups(signal)
           if (signal?.aborted || gen !== genRef.current) return
-          setStudyGroups(all.filter((g) => g.is_member || g.is_organizer))
+          setStudyGroups(mine.filter((g) => g.is_member || g.is_organizer))
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') return
           if (!signal?.aborted && gen === genRef.current) {

@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   fetchScheduleMeta: vi.fn<() => Promise<ScheduleMeta>>(),
   fetchTimetablePreferences: vi.fn<() => Promise<TimetablePreferences>>(),
   fetchAllSchedules: vi.fn(),
-  listStudyGroups: vi.fn<() => Promise<StudyGroup[]>>(),
+  listMyStudyGroups: vi.fn<() => Promise<StudyGroup[]>>(),
 }))
 
 vi.mock('../src/lib/auth', () => ({
@@ -32,7 +32,7 @@ vi.mock('../src/lib/studyGroups', async (original) => {
   const actual = await original<typeof import('../src/lib/studyGroups')>()
   return {
     ...actual,
-    listStudyGroups: mocks.listStudyGroups,
+    listMyStudyGroups: mocks.listMyStudyGroups,
   }
 })
 
@@ -116,7 +116,7 @@ beforeEach(() => {
     total: 1,
     truncated: false,
   })
-  mocks.listStudyGroups.mockResolvedValue([makeTodayGroup()])
+  mocks.listMyStudyGroups.mockResolvedValue([makeTodayGroup()])
 })
 
 describe('AcademicCalendar page (/calendar)', () => {
@@ -157,7 +157,7 @@ describe('AcademicCalendar page (/calendar)', () => {
   })
 
   it('preserves lectures when study groups fail to load and offers Retry', async () => {
-    mocks.listStudyGroups.mockRejectedValueOnce(new Error('Study groups down'))
+    mocks.listMyStudyGroups.mockRejectedValueOnce(new Error('Study groups down'))
     render(
       <MemoryRouter>
         <AcademicCalendar />
@@ -194,5 +194,37 @@ describe('AcademicCalendar page (/calendar)', () => {
 
     const link = await screen.findByRole('link', { name: /Browse university-wide Timetables/i })
     expect(link).toHaveAttribute('href', '/schedules')
+  })
+
+  it('preserves scheduling conflict badges even when Lectures category filter is hidden', async () => {
+    const todayIso = baghdadParts(Date.now()).dateIso
+    const acDay = baghdadParts(Date.now()).academicDay ?? 'Sat'
+    // Lecture on today's academic day 09:00-10:30, study group starting inside it at 09:30
+    mocks.fetchAllSchedules.mockResolvedValueOnce({
+      items: [{ ...LECTURE_SAT, day: acDay, startTime: '09:00', endTime: '10:30' }],
+      total: 1,
+      truncated: false,
+    })
+    mocks.listMyStudyGroups.mockResolvedValueOnce([
+      makeTodayGroup({
+        title: 'Conflicting Study Session',
+        meeting_at: `${todayIso}T09:30:00+03:00`,
+      }),
+    ])
+
+    render(
+      <MemoryRouter>
+        <AcademicCalendar />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText(/Conflicting Study Session/i)).toBeVisible()
+    // Hide Lectures visually — conflict badge on the study group MUST remain visible
+    fireEvent.click(screen.getByRole('button', { name: /^Lectures$/i }))
+    expect(screen.queryByText(/Software Engineering/i)).toBeNull()
+    expect(screen.getByText(/Conflicting Study Session/i)).toBeVisible()
+    if (baghdadParts(Date.now()).academicDay) {
+      expect(screen.getByText(/^Conflict$/i)).toBeVisible()
+    }
   })
 })

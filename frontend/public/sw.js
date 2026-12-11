@@ -1,18 +1,30 @@
 // Minimal, security-first UKHConnect PWA Service Worker.
-// Never caches /api/** requests so authenticated sessions, CSRF tokens, and live data stay network-only.
+// Strictly network-only: never caches /api/** responses, credentials, or private student data.
 
 self.addEventListener('install', () => {
   self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  )
 })
 
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url)
+  const { request } = event
+  if (request.method !== 'GET') {
+    return
+  }
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) {
+    return
+  }
   if (url.pathname.startsWith('/api/')) {
     return
   }
-  event.respondWith(fetch(event.request))
+  event.respondWith(fetch(request))
 })

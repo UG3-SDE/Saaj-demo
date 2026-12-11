@@ -105,6 +105,13 @@ export default function MyDay({ userId, nowMs }: MyDayProps) {
     data.ambiguousCourses.length > 0 ||
     data.studyGroups.length > 0
 
+  const hasIncompleteData = Boolean(
+    data.lecturesError ||
+      data.groupsError ||
+      data.lecturesTruncated ||
+      data.ambiguousCourses.length > 0,
+  )
+
   const plannerDept = data.savedCohort?.department || data.meta?.departments[0]?.code || ''
   const plannerLevel = data.savedCohort?.level || ''
   const plannerMajor = data.savedCohort?.major || ''
@@ -253,8 +260,11 @@ export default function MyDay({ userId, nowMs }: MyDayProps) {
               <div className="glass-surface-subtle rounded-xl px-3 py-2.5">
                 <p className="text-[11px] font-medium text-slate-600">Est. timetable gaps</p>
                 <p className="mt-0.5 text-lg font-semibold text-navy-950">
-                  {formatFreeMinutes(summary.estimatedFreeMinutes)}
+                  {hasIncompleteData ? '—' : formatFreeMinutes(summary.estimatedFreeMinutes)}
                 </p>
+                {hasIncompleteData && (
+                  <p className="text-[10px] text-amber-800">Incomplete data</p>
+                )}
               </div>
             </div>
           )}
@@ -286,6 +296,8 @@ export default function MyDay({ userId, nowMs }: MyDayProps) {
               <DailyTimeline
                 events={todayEvents}
                 conflicts={todayConflicts}
+                nowMs={nowMs}
+                incompleteData={hasIncompleteData}
                 onSelectEvent={setSelectedEvent}
                 canOpenPlanner={Boolean(data.meta)}
                 onPlanGap={(gap) => setPlannerGap(gap)}
