@@ -55,7 +55,7 @@ export default function CalendarToolbar({
   const groupsOn = enabledCategories.has('study-group')
 
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+    <div className="glass-surface space-y-3 rounded-2xl p-4">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         {/* Period navigation */}
         <div className="flex flex-wrap items-center gap-2">

@@ -164,7 +164,7 @@ export default function NotificationsBell() {
         <div
           role="region"
           aria-label="Campus notifications"
-          className="absolute right-0 top-full mt-2 w-80 overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl sm:w-96"
+          className="glass-modal-light absolute right-0 top-full mt-2 w-80 overflow-hidden rounded-3xl text-slate-900 sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
             <h2 className="text-sm font-bold text-navy-900">Notifications</h2>

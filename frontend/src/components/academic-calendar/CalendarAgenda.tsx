@@ -20,7 +20,7 @@ export default function CalendarAgenda({
 }: CalendarAgendaProps) {
   if (events.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
+      <div className="glass-surface rounded-2xl p-8 text-center">
         <p className="text-sm font-semibold text-navy-950">
           No activities scheduled in this range
         </p>
@@ -46,7 +46,7 @@ export default function CalendarAgenda({
         return (
           <section
             key={dateIso}
-            className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+            className="glass-surface overflow-hidden rounded-2xl"
           >
             <header
               className={`flex items-center justify-between px-4 py-3 ${

@@ -88,7 +88,7 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
       {/* Controls */}
       <section
         aria-label="Free room filters"
-        className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs"
+        className="glass-surface-subtle rounded-2xl p-4"
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
@@ -234,7 +234,7 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
           </div>
 
           {filteredRooms.free.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+            <div className="glass-surface-subtle mt-4 rounded-2xl border-dashed border-slate-300/80 p-8 text-center">
               <DoorOpen size={28} className="mx-auto text-slate-400" />
               <p className="mt-3 font-semibold text-navy-900">No free rooms match this filter</p>
               <p className="mt-1 text-sm text-slate-500">
@@ -249,7 +249,7 @@ export default function FreeRoomsPanel({ onPlanInRoom }: FreeRoomsPanelProps) {
               {filteredRooms.free.map((room) => (
                 <li
                   key={room.room}
-                  className="flex flex-col justify-between rounded-2xl border border-emerald-200/80 bg-white p-3.5 shadow-xs transition hover:border-emerald-400"
+                  className="glass-surface-subtle flex flex-col justify-between rounded-2xl border-emerald-200/80 p-3.5 transition hover:border-emerald-400 hover:bg-white/80"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">

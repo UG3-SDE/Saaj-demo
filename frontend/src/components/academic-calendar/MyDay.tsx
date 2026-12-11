@@ -207,7 +207,7 @@ export default function MyDay({ userId, nowMs }: MyDayProps) {
           )}
 
           {data.lectureSourceMode === 'cohort-fallback' && data.savedCohort && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-600">
+            <div className="glass-surface-subtle flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-xs text-slate-700">
               <span>
                 Showing saved cohort timetable:{' '}
                 <strong className="text-navy-950">
@@ -232,26 +232,26 @@ export default function MyDay({ userId, nowMs }: MyDayProps) {
           {/* Compact daily summary strip */}
           {(!data.lecturesError || !data.groupsError) && (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                <p className="text-[11px] font-medium text-slate-500">Lectures today</p>
+              <div className="glass-surface-subtle rounded-xl px-3 py-2.5">
+                <p className="text-[11px] font-medium text-slate-600">Lectures today</p>
                 <p className="mt-0.5 text-lg font-semibold text-navy-950">
                   {data.lecturesError ? '—' : summary.lectureCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                <p className="text-[11px] font-medium text-slate-500">Study groups</p>
+              <div className="glass-surface-subtle rounded-xl px-3 py-2.5">
+                <p className="text-[11px] font-medium text-slate-600">Study groups</p>
                 <p className="mt-0.5 text-lg font-semibold text-navy-950">
                   {data.groupsError ? '—' : summary.studyGroupCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                <p className="text-[11px] font-medium text-slate-500">Remaining</p>
+              <div className="glass-surface-subtle rounded-xl px-3 py-2.5">
+                <p className="text-[11px] font-medium text-slate-600">Remaining</p>
                 <p className="mt-0.5 text-lg font-semibold text-navy-950">
                   {summary.remainingCount}
                 </p>
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                <p className="text-[11px] font-medium text-slate-500">Est. timetable gaps</p>
+              <div className="glass-surface-subtle rounded-xl px-3 py-2.5">
+                <p className="text-[11px] font-medium text-slate-600">Est. timetable gaps</p>
                 <p className="mt-0.5 text-lg font-semibold text-navy-950">
                   {formatFreeMinutes(summary.estimatedFreeMinutes)}
                 </p>
@@ -297,7 +297,7 @@ export default function MyDay({ userId, nowMs }: MyDayProps) {
           {nextDayPreview && (() => {
             const nextHdr = formatShortDayHeader(nextDayPreview.dateIso)
             return (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="glass-surface-subtle rounded-2xl p-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-[.12em] text-slate-500">
                   Up next · {nextHdr.weekdayShort} {nextHdr.dayNum}

@@ -118,13 +118,45 @@ body {
 }
 
 .glass-modal-light {
-  background: rgba(250, 252, 255, 0.88);
+  background: rgba(250, 252, 255, 0.84);
   backdrop-filter: blur(28px) saturate(175%);
   -webkit-backdrop-filter: blur(28px) saturate(175%);
-  border: 1px solid rgba(255, 255, 255, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.72);
   box-shadow:
     0 28px 64px -18px rgba(7, 16, 32, 0.42),
     inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
+}
+
+/* Luminous frosted-glass surfaces for portal panels, timetable, calendar, and cards */
+.glass-surface {
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 12px 36px -12px rgba(7, 19, 40, 0.14),
+    0 2px 6px -1px rgba(7, 19, 40, 0.06),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.82);
+}
+
+.glass-surface-subtle {
+  background: rgba(255, 255, 255, 0.58);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  box-shadow:
+    0 4px 16px -6px rgba(7, 19, 40, 0.08),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.75);
+}
+
+.glass-dark-card {
+  background: rgba(10, 20, 38, 0.78);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 20px 48px -16px rgba(5, 10, 22, 0.48),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.2);
 }
 
 /* Subtle optical text shadow for legible type on airy glass over bright sky */
@@ -147,21 +179,34 @@ body {
   background: #94a3b8;
 }
 
-/* The same courtyard frames the portal. Keep reading surfaces still and opaque. */
-.portal { background: #edf1f5; }
-.portal:not(.portal-home) { position: relative; isolation: isolate; }
+/* The same courtyard frames the portal behind translucent frosted glass surfaces. */
+.portal {
+  position: relative;
+  isolation: isolate;
+  background: #e8eef5;
+}
+.portal::after {
+  content: '';
+  position: fixed;
+  z-index: -2;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(12, 24, 46, 0.24) 0%, rgba(232, 238, 245, 0.74) 44%, rgba(232, 238, 245, 0.86) 100%),
+    url('/campus/approach.webp') center / cover no-repeat;
+  pointer-events: none;
+}
 .portal:not(.portal-home)::before {
   content: '';
   position: absolute;
   z-index: -1;
   inset: 0 0 auto;
-  height: 235px;
-  background: linear-gradient(#07132888, #07132855 50%, #edf1f5),
+  height: 250px;
+  background: linear-gradient(#07132899, #07132852 55%, transparent),
     url('/campus/approach.webp') center / cover;
 }
 .portal-home {
   overflow-x: clip;
-  background: linear-gradient(#172941 0 84px, #edf1f5 84px);
+  background: transparent;
 }
 .campus-board { overflow-wrap: anywhere; }
 .campus-welcome {
@@ -185,8 +230,14 @@ body {
   min-width: 0;
   padding: clamp(20px, 2.4vw, 32px);
   border-radius: 24px;
-  background: #fffffffa;
-  box-shadow: 0 8px 32px #0b1a360c, 0 1px 3px #0b1a3614;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 12px 36px -10px rgba(11, 26, 54, 0.14),
+    0 1px 3px rgba(11, 26, 54, 0.08),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.85);
 }
 .board-title, .board-row { display:flex; align-items:center; gap:12px; }
 .board-title { border-bottom: 1px solid #e1e7ee; padding-bottom: 18px; }

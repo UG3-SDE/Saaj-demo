@@ -47,7 +47,7 @@ export default function NextActivityCard({
     const conflict = conflicts.get(primary.id)
     const isLecture = primary.category === 'lecture'
     return (
-      <div className="rounded-2xl border border-brand-200 bg-gradient-to-br from-navy-950 to-navy-900 p-5 text-white shadow-sm">
+      <div className="glass-dark-card rounded-2xl p-5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[.14em] text-sky-300">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -109,7 +109,7 @@ export default function NextActivityCard({
     const conflict = conflicts.get(nextEvent.id)
     const countdown = formatCountdown(nextEvent.startMs, nowMs)
     return (
-      <div className="rounded-2xl border border-slate-200 bg-navy-950 p-5 text-white shadow-sm">
+      <div className="glass-dark-card rounded-2xl p-5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-bold uppercase tracking-[.14em] text-sky-300">
             Next up — {countdown}
@@ -169,7 +169,7 @@ export default function NextActivityCard({
 
   if (!hasPreferencesOrEvents) {
     return (
-      <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
+      <div className="glass-surface-subtle rounded-2xl border-dashed border-slate-300/80 p-5">
         <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-500">
           Set up your academic day
         </p>
@@ -200,7 +200,7 @@ export default function NextActivityCard({
 
   if (afterTerm) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+      <div className="glass-surface-subtle rounded-2xl p-5">
         <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-500">
           Semester concluded
         </p>
@@ -217,7 +217,7 @@ export default function NextActivityCard({
   if (nextFutureDayEvent) {
     const nextHdr = formatShortDayHeader(nextFutureDayEvent.dateIso)
     return (
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+      <div className="glass-surface-subtle rounded-2xl p-5">
         <p className="text-xs font-bold uppercase tracking-[.12em] text-slate-500">
           Done for today · Next scheduled activity
         </p>
@@ -246,7 +246,7 @@ export default function NextActivityCard({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
+    <div className="glass-surface-subtle rounded-2xl p-5">
       <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.12em] text-slate-500">
         <CalendarDays size={14} />
         All clear
