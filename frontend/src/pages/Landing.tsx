@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowRight, BookOpen, Building2, ShieldCheck, X } from 'lucide-react'
+import { getOrCreateModalRoot, useModalAccessibility } from '../components/ModalPortal'
 import { useAuth } from '../lib/auth'
 import { useCampus } from '../campus/CampusContext'
 import type { CampusViewpoint } from '../campus/types'
@@ -53,30 +55,11 @@ export default function Landing() {
   const activeViewpoint = campus?.landingViewpoint ?? 'aerial'
   const reducedMotion = campus?.reducedMotion ?? false
 
-  useEffect(() => {
-    if (!overviewOpen) return
-    const trigger = overviewTrigger.current
-    const controls = dialog.current?.querySelectorAll<HTMLElement>('button, a[href]')
-    const first = controls?.[0]
-    const last = controls?.[controls.length - 1]
-    first?.focus()
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOverviewOpen(false)
-      if (e.key !== 'Tab') return
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last?.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown)
-      trigger?.focus()
-    }
-  }, [overviewOpen])
+  useModalAccessibility({
+    open: overviewOpen,
+    onClose: () => setOverviewOpen(false),
+    containerRef: dialog,
+  })
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end">
@@ -189,50 +172,52 @@ export default function Landing() {
         </motion.div>
       </div>
 
-      {/* Campus Overview Modal Sheet */}
-      <AnimatePresence>
-        {overviewOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/42 p-4 backdrop-blur-xs sm:items-center sm:p-6"
-            onClick={() => setOverviewOpen(false)}
-          >
-            <motion.div
-              ref={dialog}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="campus-overview-title"
-              initial={reducedMotion ? false : { opacity: 0, y: 20, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(e) => e.stopPropagation()}
-              className="glass-modal-light max-h-[85dvh] w-full max-w-3xl overflow-y-auto rounded-[24px] p-6 text-slate-900 sm:p-8"
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-[11px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
-                    University of Kurdistan Hewlêr
-                  </p>
-                  <h2
-                    id="campus-overview-title"
-                    className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-slate-950"
-                  >
-                    Inside UKHConnect
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOverviewOpen(false)}
-                  aria-label="Close campus overview"
-                  className="flex h-8.5 w-8.5 cursor-pointer items-center justify-center rounded-full bg-slate-900/6 text-slate-600 transition hover:bg-slate-900/12 hover:text-slate-900"
+      {/* Campus Overview Modal Sheet (portaled outside z-20 main so it sits cleanly above the z-30 public header) */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {overviewOpen && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/42 p-4 backdrop-blur-xs sm:items-center sm:p-6"
+                onClick={() => setOverviewOpen(false)}
+              >
+                <motion.div
+                  ref={dialog}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="campus-overview-title"
+                  initial={reducedMotion ? false : { opacity: 0, y: 20, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14, scale: 0.985 }}
+                  transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="glass-modal-light max-h-[85dvh] w-full max-w-3xl overflow-y-auto rounded-[24px] p-6 text-slate-900 sm:p-8"
                 >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-[11px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
+                        University of Kurdistan Hewlêr
+                      </p>
+                      <h2
+                        id="campus-overview-title"
+                        className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-slate-950"
+                      >
+                        Inside UKHConnect
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setOverviewOpen(false)}
+                      aria-label="Close campus overview"
+                      className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-900/6 text-slate-600 transition hover:bg-slate-900/12 hover:text-slate-900"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
 
               <div className="mt-6 grid gap-4 sm:grid-cols-3">
                 {PILLARS.map((pillar) => {
@@ -284,10 +269,12 @@ export default function Landing() {
                   Disclaimer
                 </Link>
               </div>
-            </motion.div>
-          </motion.div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          getOrCreateModalRoot(),
         )}
-      </AnimatePresence>
     </div>
   )
 }

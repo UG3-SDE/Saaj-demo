@@ -86,7 +86,7 @@ export default function CampusNav() {
         }
       }}
     >
-      <div className="glass-nav flex h-13 items-center justify-between gap-1 rounded-full px-2 sm:px-4">
+      <div className="glass-nav flex h-14 items-center justify-between gap-1 rounded-full px-1.5 sm:px-4">
         <CampusBrand />
         <nav aria-label="Campus" className="hidden gap-1 lg:flex">
           {primary.map(([path, label]) => (
@@ -104,9 +104,9 @@ export default function CampusNav() {
             type="button"
             onClick={() => setSearchOpen(true)}
             aria-label="Quick search"
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-white/10 p-2 text-xs font-medium text-white transition hover:bg-white/20 sm:px-3.5 sm:py-2"
+            className="inline-flex h-11 min-w-[44px] cursor-pointer items-center justify-center gap-2 rounded-full border border-white/25 bg-white/10 text-xs font-medium text-white transition hover:bg-white/20 sm:h-10 sm:w-auto sm:px-3.5"
           >
-            <Search size={15} />
+            <Search size={16} />
             <span className="hidden sm:inline text-white/80">Search…</span>
             <kbd className="hidden rounded bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 lg:inline">
               Ctrl K
@@ -116,13 +116,13 @@ export default function CampusNav() {
           <Link
             to="/account"
             aria-label="Account"
-            className="rounded-full bg-white p-2 text-navy-950 sm:p-2.5"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-navy-950"
           >
-            <UserRound size={17} />
+            <UserRound size={18} />
           </Link>
           <button
             ref={trigger}
-            className="cursor-pointer rounded-full p-2 hover:bg-white/20 sm:p-2.5"
+            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-white/20"
             aria-label="Campus menu"
             aria-expanded={open}
             aria-controls="campus-menu"
@@ -165,13 +165,13 @@ export default function CampusNav() {
       </nav>
       <QuickSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
 
-      {/* Mobile bottom navigation bar — reuses primary destinations with safe-area padding */}
+      {/* Mobile bottom navigation bar — hidden on very short landscape/keyboard viewports (<= 460px height) so forms remain unobstructed */}
       <nav
         aria-label="Mobile quick navigation"
-        className="fixed inset-x-3 bottom-2.5 z-30 md:hidden"
+        className="fixed inset-x-3 bottom-2.5 z-30 md:hidden [@media(max-height:460px)]:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
-        <div className="glass-nav grid grid-cols-5 items-center rounded-2xl p-1 text-white">
+        <div className="glass-dark-card grid grid-cols-5 items-center rounded-2xl p-1 text-white">
           {[
             { to: '/dashboard', label: 'Home', Icon: Home },
             { to: '/calendar', label: 'Calendar', Icon: CalendarDays },

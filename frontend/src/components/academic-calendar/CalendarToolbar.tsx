@@ -64,14 +64,14 @@ export default function CalendarToolbar({
               type="button"
               onClick={onPrev}
               aria-label="Previous period"
-              className="cursor-pointer rounded-full p-2 text-slate-700 hover:bg-white hover:text-navy-950"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-white hover:text-navy-950 sm:min-h-[36px] sm:min-w-[36px]"
             >
               <ChevronLeft size={16} />
             </button>
             <button
               type="button"
               onClick={onToday}
-              className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-semibold text-navy-950 hover:bg-white"
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full px-3 text-xs font-semibold text-navy-950 hover:bg-white sm:min-h-[36px]"
             >
               Today
             </button>
@@ -79,7 +79,7 @@ export default function CalendarToolbar({
               type="button"
               onClick={onNext}
               aria-label="Next period"
-              className="cursor-pointer rounded-full p-2 text-slate-700 hover:bg-white hover:text-navy-950"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-full text-slate-700 hover:bg-white hover:text-navy-950 sm:min-h-[36px] sm:min-w-[36px]"
             >
               <ChevronRight size={16} />
             </button>

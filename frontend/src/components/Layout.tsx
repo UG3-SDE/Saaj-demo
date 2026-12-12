@@ -5,7 +5,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const home = /^\/(dashboard|calendar)\/?$/i.test(pathname)
   return (
-    <div className={'portal min-h-dvh px-4 pt-3.5 sm:px-6 sm:pt-5' + (home ? ' portal-home' : '')}>
+    <div className={'portal min-h-dvh px-2.5 pt-3.5 sm:px-6 sm:pt-5' + (home ? ' portal-home' : '')}>
       <div className="mx-auto max-w-6xl">
         <CampusNav />
         <main
@@ -14,7 +14,7 @@ export default function Layout() {
         >
           <Outlet />
         </main>
-        <footer className="py-8 pb-24 text-center text-xs text-slate-700 md:pb-8">
+        <footer className="py-8 pb-24 text-center text-xs text-slate-700 md:pb-8 [@media(max-height:460px)]:pb-8">
           UKHConnect · Student prototype ·{' '}
           <Link className="underline" to="/about">
             About this project

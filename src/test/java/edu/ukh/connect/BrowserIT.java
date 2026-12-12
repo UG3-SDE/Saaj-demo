@@ -44,7 +44,9 @@ class BrowserIT extends DatabaseTest {
         env.clear();
         env.put("PATH", System.getenv("PATH"));
         env.put("HOME", Files.createDirectories(Path.of("target/browser-home")).toAbsolutePath().toString());
-        for (String name : new String[]{"CHROMEDRIVER", "CHROME_BINARY", "BROWSER_PACKAGED"}) {
+        for (String name : new String[]{
+                "CHROMEDRIVER", "CHROME_BINARY", "BROWSER_PACKAGED",
+                "BROWSER_SCREENSHOT_DIR", "BROWSER_METRICS_FILE"}) {
             if (System.getenv(name) != null) env.put(name, System.getenv(name));
         }
         env.put("BROWSER_FIXTURE_PASSWORD", password);

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, CalendarClock, Check, Clock, Sparkles, Users, X } from 'lucide-react'
 import { Field, Notice, btnCls, inputCls } from '../ui'
 import { extractErrorMessage } from '../../lib/api'
-import { useBodyScrollLock } from '../../lib/useBodyScrollLock'
+import ModalPortal, { useModalAccessibility } from '../ModalPortal'
 import {
   fetchAllSchedules,
   findFreeStudySlots,
@@ -62,8 +62,13 @@ export default function PlanStudyGroupModal({
   const navigate = useNavigate()
   const dialogRef = useRef<HTMLDivElement>(null)
   const deptSelectRef = useRef<HTMLSelectElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
-  useBodyScrollLock(open)
+
+  useModalAccessibility({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    initialFocusRef: deptSelectRef,
+  })
 
   const [department, setDepartment] = useState(initialDepartment)
   const [level, setLevel] = useState(initialLevel)
@@ -89,10 +94,9 @@ export default function PlanStudyGroupModal({
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // Reset form state & manage initial focus / focus restoration when modal opens/closes
+  // Reset form state when modal opens
   useEffect(() => {
     if (open) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null
       setDepartment(initialDepartment)
       setLevel(initialLevel)
       setMajor(initialMajor)
@@ -108,41 +112,8 @@ export default function PlanStudyGroupModal({
       setSectionError('')
       setSectionTruncated(false)
       setGroupsError('')
-      window.requestAnimationFrame(() => deptSelectRef.current?.focus())
-    } else if (previousFocusRef.current) {
-      previousFocusRef.current.focus()
-      previousFocusRef.current = null
     }
   }, [open, initialDepartment, initialLevel, initialMajor, initialMeetingAt, initialLocation])
-
-  // Escape key & Tab focus trapping within modal dialog
-  useEffect(() => {
-    if (!open) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-        return
-      }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        )
-        if (focusable.length === 0) return
-        const first = focusable[0]
-        const last = focusable[focusable.length - 1]
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
 
   // Load existing study groups once when opened; surface failures instead of pretending none exist
   const loadExistingGroups = () => {
@@ -398,19 +369,20 @@ export default function PlanStudyGroupModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-md"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <ModalPortal open={open}>
       <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="plan-study-group-title"
-        className="glass-modal-light flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-md"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose()
+        }}
       >
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="plan-study-group-title"
+          className="glass-modal-light flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl"
+        >
         <header className="flex items-start justify-between gap-4 bg-navy-900 px-6 py-5 text-white">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-100">
@@ -429,7 +401,7 @@ export default function PlanStudyGroupModal({
             type="button"
             onClick={onClose}
             aria-label="Close planner"
-            className="cursor-pointer rounded-full p-2 text-slate-300 transition hover:bg-white/15 hover:text-white"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-300 transition hover:bg-white/15 hover:text-white"
           >
             <X size={18} />
           </button>
@@ -794,6 +766,7 @@ export default function PlanStudyGroupModal({
           </div>
         </form>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   )
 }
