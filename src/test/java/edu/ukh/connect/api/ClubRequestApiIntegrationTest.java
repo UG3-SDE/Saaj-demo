@@ -236,6 +236,34 @@ class ClubRequestApiIntegrationTest extends DatabaseTest {
         assertEquals(1, dupSubmit[1], "Duplicate concurrent submission must be rejected");
     }
 
+    @Test
+    void nonStudentAdministratorCannotSubmitOrListStudentClubProposals() throws Exception {
+        Actor pureAdmin = registerAndLogin("pure-admin", "198.51.100.97");
+        Long adminId = Long.valueOf(pureAdmin.id());
+        sql.update("delete from students where user_id = ?", adminId);
+        sql.update("insert into administrators(user_id) values (?) on conflict do nothing", adminId);
+
+        // Non-student account is rejected with 403 Forbidden when submitting a student club proposal
+        mvc.perform(post("/api/club-requests")
+                        .session(pureAdmin.session())
+                        .header("X-CSRF-TOKEN", csrf(pureAdmin.session()))
+                        .contentType("application/json")
+                        .content(json.writeValueAsString(Map.of(
+                                "name", "Admin Attempt Club " + UUID.randomUUID().toString().substring(0, 6),
+                                "category", "Technology",
+                                "shortDescription", "Should be forbidden",
+                                "description", "Pure admin accounts cannot submit student proposals."))))
+                .andExpect(status().isForbidden());
+
+        // Non-student account is also rejected on /api/club-requests/mine
+        mvc.perform(get("/api/club-requests/mine").session(pureAdmin.session()))
+                .andExpect(status().isForbidden());
+
+        // Pure administrator still retains access to the administrator review queue
+        mvc.perform(get("/api/admin/club-requests").session(pureAdmin.session()))
+                .andExpect(status().isOk());
+    }
+
     private int[] runConcurrentPair(Callable<?> first, Callable<?> second) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);

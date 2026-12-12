@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, CalendarDays, CheckCheck, Megaphone } from 'lucide-react'
+import ModalPortal from './ModalPortal'
 import { useAuth } from '../lib/auth'
 import { fetchStudentDashboard } from '../lib/studyGroups'
 import { formatBaghdad } from '../lib/time'
@@ -48,7 +49,10 @@ export default function NotificationsBell() {
   const [seenIds, setSeenIds] = useState<Set<string>>(() => loadSeenIds(userId))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [panelStyle, setPanelStyle] = useState<{ top?: number; right?: number }>({})
   const containerRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const genRef = useRef(0)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -126,14 +130,43 @@ export default function NotificationsBell() {
     }
   }, [loadNotifications])
 
+  // Anchor portaled popover relative to trigger on sm+ viewports and keep viewport-bound on mobile
+  useEffect(() => {
+    if (!open) return
+    function updatePosition() {
+      const rect = triggerRef.current?.getBoundingClientRect()
+      if (!rect || window.innerWidth < 640) {
+        setPanelStyle({ top: rect ? Math.round(rect.bottom + 8) : 72 })
+        return
+      }
+      setPanelStyle({
+        top: Math.round(rect.bottom + 8),
+        right: Math.max(12, Math.round(window.innerWidth - rect.right)),
+      })
+    }
+    updatePosition()
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [open])
+
   // Close popover on outside click or Escape
   useEffect(() => {
     if (!open) return
     function onOutside(e: Event) {
-      if (!containerRef.current?.contains(e.target as Node)) setOpen(false)
+      const target = e.target as Node
+      if (!containerRef.current?.contains(target) && !panelRef.current?.contains(target)) {
+        setOpen(false)
+      }
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        setOpen(false)
+        triggerRef.current?.focus()
+      }
     }
     document.addEventListener('pointerdown', onOutside)
     window.addEventListener('keydown', onKey)
@@ -165,6 +198,7 @@ export default function NotificationsBell() {
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => {
           const next = !open
@@ -173,21 +207,26 @@ export default function NotificationsBell() {
         }}
         aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications'}
         aria-expanded={open}
-        className="relative cursor-pointer rounded-full p-2 text-white transition hover:bg-white/20 sm:p-2.5"
+        className="relative inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-white transition hover:bg-white/20"
       >
         <Bell size={18} />
         {unreadCount > 0 && (
-          <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white ring-2 ring-navy-950">
+          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white ring-2 ring-navy-950">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </button>
 
-      {open && (
+      <ModalPortal open={open}>
         <div
+          ref={panelRef}
           role="region"
           aria-label="Campus notifications"
-          className="glass-modal-light fixed inset-x-3 top-18 z-40 max-h-[75dvh] overflow-y-auto rounded-3xl text-slate-900 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+          style={{
+            top: panelStyle.top ?? 72,
+            ...(panelStyle.right !== undefined ? { right: panelStyle.right } : {}),
+          }}
+          className="glass-modal-light fixed inset-x-3 z-50 max-h-[75dvh] overflow-y-auto rounded-3xl text-slate-900 sm:inset-x-auto sm:w-96"
         >
           <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-4 py-3">
             <h2 className="text-sm font-bold text-navy-900">Notifications</h2>
@@ -275,7 +314,7 @@ export default function NotificationsBell() {
             Activity feed · read status is saved on this browser only (not real-time push).
           </div>
         </div>
-      )}
+      </ModalPortal>
     </div>
   )
 }

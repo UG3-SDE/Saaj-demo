@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -16,7 +16,7 @@ import {
   type AcademicEvent,
   type EventConflictInfo,
 } from '../../lib/academic-calendar'
-import { useBodyScrollLock } from '../../lib/useBodyScrollLock'
+import ModalPortal, { useModalAccessibility } from '../ModalPortal'
 import { btnCls } from '../ui'
 
 interface EventDetailsModalProps {
@@ -40,46 +40,13 @@ export default function EventDetailsModal({
 }: EventDetailsModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
-  useBodyScrollLock(Boolean(event))
 
-  useEffect(() => {
-    if (event) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null
-      window.requestAnimationFrame(() => closeBtnRef.current?.focus())
-    } else if (previousFocusRef.current) {
-      previousFocusRef.current.focus()
-      previousFocusRef.current = null
-    }
-  }, [event])
-
-  useEffect(() => {
-    if (!event) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-        return
-      }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        )
-        if (focusable.length === 0) return
-        const first = focusable[0]
-        const last = focusable[focusable.length - 1]
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault()
-          last.focus()
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault()
-          first.focus()
-        }
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [event, onClose])
+  useModalAccessibility({
+    open: Boolean(event),
+    onClose,
+    containerRef: dialogRef,
+    initialFocusRef: closeBtnRef,
+  })
 
   if (!event) return null
 
@@ -90,19 +57,20 @@ export default function EventDetailsModal({
     : `${event.startTime} (end time not specified)`
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-md"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="academic-event-details-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <ModalPortal open={Boolean(event)}>
       <div
-        ref={dialogRef}
-        className="glass-modal-light flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 backdrop-blur-md"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="academic-event-details-title"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose()
+        }}
       >
+        <div
+          ref={dialogRef}
+          className="glass-modal-light flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl"
+        >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -139,7 +107,7 @@ export default function EventDetailsModal({
             type="button"
             onClick={onClose}
             aria-label="Close event details"
-            className="cursor-pointer rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-navy-950"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-navy-950"
           >
             <X size={18} />
           </button>
@@ -277,7 +245,8 @@ export default function EventDetailsModal({
             <ArrowRight size={15} />
           </Link>
         </div>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   )
 }

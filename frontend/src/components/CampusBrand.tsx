@@ -14,7 +14,7 @@ export default function CampusBrand() {
           className="h-full w-auto object-contain"
         />
       </div>
-      <span className="text-spatial truncate text-[13px] font-semibold tracking-[-0.015em] text-white sm:text-[15px]">
+      <span className="text-spatial truncate text-[12px] font-semibold tracking-[-0.015em] text-white min-[360px]:text-[13.5px] sm:text-[15px]">
         UKHConnect
       </span>
     </Link>

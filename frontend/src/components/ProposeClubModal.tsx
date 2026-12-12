@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Sparkles, X } from 'lucide-react'
+import ModalPortal, { useModalAccessibility } from './ModalPortal'
 import { Field, Notice, btnCls, inputCls } from './ui'
 import { extractErrorMessage } from '../lib/api'
-import { useBodyScrollLock } from '../lib/useBodyScrollLock'
 import {
   listMyClubRequests,
   submitClubRequest,
@@ -26,7 +26,15 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  useBodyScrollLock(open)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const nameInputRef = useRef<HTMLInputElement>(null)
+
+  useModalAccessibility({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    initialFocusRef: nameInputRef,
+  })
 
   const loadHistory = useCallback(async (signal?: AbortSignal) => {
     setLoadingHistory(true)
@@ -53,15 +61,6 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
     loadHistory(controller.signal)
     return () => controller.abort()
   }, [open, loadHistory])
-
-  useEffect(() => {
-    if (!open) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
 
   if (!open) return null
 
@@ -95,51 +94,54 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <ModalPortal open={open}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="propose-club-title"
-        className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/65 p-4 backdrop-blur-xs"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose()
+        }}
       >
-        <header className="flex items-start justify-between gap-4 bg-navy-900 px-6 py-5 text-white">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-100">
-              <Sparkles size={12} />
-              New Student Club
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="propose-club-title"
+          className="flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        >
+          <header className="flex items-start justify-between gap-4 bg-navy-900 px-6 py-5 text-white">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-blue-100">
+                <Sparkles size={12} />
+                New Student Club
+              </div>
+              <h2 id="propose-club-title" className="mt-2 text-xl font-bold tracking-tight">
+                Propose a Campus Club
+              </h2>
+              <p className="mt-1 text-xs text-slate-300">
+                Submit your club idea for UKH administrator review. Once approved, you become the
+                founding club leader automatically.
+              </p>
             </div>
-            <h2 id="propose-club-title" className="mt-2 text-xl font-bold tracking-tight">
-              Propose a Campus Club
-            </h2>
-            <p className="mt-1 text-xs text-slate-300">
-              Submit your club idea for UKH administrator review. Once approved, you become the
-              founding club leader automatically.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close proposal form"
-            className="cursor-pointer rounded-full p-2 text-slate-300 hover:bg-white/15 hover:text-white"
-          >
-            <X size={18} />
-          </button>
-        </header>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close proposal form"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-300 hover:bg-white/15 hover:text-white"
+            >
+              <X size={18} />
+            </button>
+          </header>
 
-        <div className="flex-1 overflow-y-auto p-6">
-          {error && <Notice kind="error">{error}</Notice>}
-          {success && <Notice kind="success">{success}</Notice>}
+          <div className="flex-1 overflow-y-auto p-6">
+            {error && <Notice kind="error">{error}</Notice>}
+            {success && <Notice kind="success">{success}</Notice>}
 
-          <form onSubmit={handleSubmit} noValidate>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field id="proposal-name" label="Club Name">
-                <input
-                  id="proposal-name"
+            <form onSubmit={handleSubmit} noValidate>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field id="proposal-name" label="Club Name">
+                  <input
+                    ref={nameInputRef}
+                    id="proposal-name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   maxLength={100}
@@ -256,8 +258,9 @@ export default function ProposeClubModal({ open, onClose }: ProposeClubModalProp
               </ul>
             </section>
           )}
+          </div>
         </div>
       </div>
-    </div>
+    </ModalPortal>
   )
 }

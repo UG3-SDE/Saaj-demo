@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { listClubs, type Club } from '../lib/clubs'
-import { useBodyScrollLock } from '../lib/useBodyScrollLock'
+import ModalPortal, { useModalAccessibility } from './ModalPortal'
 import { fetchSchedules, type LectureSession } from '../lib/schedules'
 import { searchStudyGroups, type StudyGroup } from '../lib/studyGroups'
 
@@ -74,9 +74,15 @@ const QUICK_JUMPS: readonly SearchResultItem[] = [
 
 export default function QuickSearchModal({ open, onClose }: QuickSearchModalProps) {
   const navigate = useNavigate()
+  const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
-  useBodyScrollLock(open)
+
+  useModalAccessibility({
+    open,
+    onClose,
+    containerRef: dialogRef,
+    initialFocusRef: inputRef,
+  })
 
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
@@ -88,19 +94,14 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
   const [loadingLectures, setLoadingLectures] = useState(false)
   const [warning, setWarning] = useState('')
 
-  // Manage focus & reset when opening/closing
+  // Reset search state when opening
   useEffect(() => {
     if (open) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null
       setQuery('')
       setDebouncedQuery('')
       setLectures([])
       setActiveIndex(0)
       setWarning('')
-      window.requestAnimationFrame(() => inputRef.current?.focus())
-    } else if (previousFocusRef.current) {
-      previousFocusRef.current.focus()
-      previousFocusRef.current = null
     }
   }, [open])
 
@@ -298,40 +299,42 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-navy-950/65 p-4 pt-16 backdrop-blur-md sm:pt-24"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-      onKeyDown={handleKeyDown}
-    >
+    <ModalPortal open={open}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Quick campus search"
-        className="glass-modal-light w-full max-w-xl overflow-hidden rounded-3xl text-slate-900"
+        className="fixed inset-0 z-50 flex items-start justify-center bg-navy-950/65 p-4 pt-12 backdrop-blur-md sm:pt-24"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose()
+        }}
+        onKeyDown={handleKeyDown}
       >
-        {/* Search input bar */}
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3.5">
-          <Search size={18} className="shrink-0 text-slate-400" />
-          <input
-            ref={inputRef}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search courses (CSE301), rooms (F14), clubs, or study groups…"
-            aria-label="Search campus"
-            className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close quick search"
-            className="cursor-pointer rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-          >
-            <X size={16} />
-          </button>
-        </div>
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Quick campus search"
+          className="glass-modal-light w-full max-w-xl overflow-hidden rounded-3xl text-slate-900"
+        >
+          {/* Search input bar */}
+          <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-2.5 sm:py-3.5">
+            <Search size={18} className="shrink-0 text-slate-400" />
+            <input
+              ref={inputRef}
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search courses (CSE301), rooms (F14), clubs, or study groups…"
+              aria-label="Search campus"
+              className="min-h-[44px] w-full bg-transparent text-base text-slate-900 placeholder:text-slate-400 focus:outline-none sm:min-h-0 sm:text-sm"
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close quick search"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X size={18} />
+            </button>
+          </div>
 
         {warning && (
           <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
@@ -395,6 +398,7 @@ export default function QuickSearchModal({ open, onClose }: QuickSearchModalProp
           <span>Esc to close</span>
         </footer>
       </div>
-    </div>
+      </div>
+    </ModalPortal>
   )
 }

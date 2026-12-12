@@ -82,6 +82,11 @@ public class ClubRequestService {
         if (accountExists == null || accountExists == 0) {
             throw new IllegalArgumentException("Authenticated account does not exist.");
         }
+        Integer studentExists = sql.queryForObject(
+                "select count(*) from students where user_id = ?", Integer.class, requesterId);
+        if (studentExists == null || studentExists == 0) {
+            throw new SecurityException("Only registered students can submit club creation proposals.");
+        }
         String safeName = requireBounded(name, "Club name", MAX_NAME_LENGTH);
         String safeCategory = requireBounded(category, "Category", MAX_CATEGORY_LENGTH);
         String safeShort = clean(shortDescription);
@@ -120,6 +125,14 @@ public class ClubRequestService {
     /** Returns all club creation requests submitted by the authenticated student, newest first. */
     @Transactional(readOnly = true)
     public List<ClubRequestView> listForStudent(Long requesterId) {
+        if (requesterId == null || requesterId <= 0) {
+            throw new IllegalArgumentException("Authenticated student ID is required.");
+        }
+        Integer studentExists = sql.queryForObject(
+                "select count(*) from students where user_id = ?", Integer.class, requesterId);
+        if (studentExists == null || studentExists == 0) {
+            throw new SecurityException("Only registered students can view student club proposals.");
+        }
         return sql.query("""
                 select r.request_id, r.requester_id, a.display_name, r.name, r.category,
                        r.short_description, r.description, r.status, r.reviewed_by,
@@ -199,13 +212,14 @@ public class ClubRequestService {
         Long requesterId = Long.valueOf(current.requesterId());
         Integer isStudent = sql.queryForObject(
                 "select count(*) from students where user_id = ?", Integer.class, requesterId);
-        if (isStudent != null && isStudent > 0) {
-            // AdminService.assignClubLeader atomically validates student existence,
-            // enrolls the student in memberIds, and assigns them as club leader in one JPA save.
-            boolean assigned = adminService.assignClubLeader(adminId, created.getClubId(), requesterId);
-            if (!assigned) {
-                throw new IllegalStateException("Could not assign founding student as club leader.");
-            }
+        if (isStudent == null || isStudent == 0) {
+            throw new IllegalStateException("Club proposal requester must be a registered student account.");
+        }
+        // AdminService.assignClubLeader atomically validates student existence,
+        // enrolls the student in memberIds, and assigns them as club leader in one JPA save.
+        boolean assigned = adminService.assignClubLeader(adminId, created.getClubId(), requesterId);
+        if (!assigned) {
+            throw new IllegalStateException("Could not assign founding student as club leader.");
         }
 
         int updated = sql.update("""

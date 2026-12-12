@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, BookOpen, Clock, MapPin, Sparkles, Users } from 'lucide-react'
 import {
   baghdadIsoToMs,
@@ -142,6 +142,40 @@ function EventCardButton({
   )
 }
 
+function useIsMdUp(): boolean {
+  const [isMdUp, setIsMdUp] = useState(() => {
+    if (typeof window === 'undefined') return true
+    if (typeof window.matchMedia === 'function') {
+      return window.matchMedia('(min-width: 768px)').matches || window.innerWidth >= 768
+    }
+    return window.innerWidth >= 768
+  })
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const check = () => {
+      const mqlMatches =
+        typeof window.matchMedia === 'function'
+          ? window.matchMedia('(min-width: 768px)').matches
+          : false
+      setIsMdUp(mqlMatches || window.innerWidth >= 768)
+    }
+    const mql =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(min-width: 768px)')
+        : null
+    mql?.addEventListener?.('change', check)
+    window.addEventListener('resize', check)
+    check()
+    return () => {
+      mql?.removeEventListener?.('change', check)
+      window.removeEventListener('resize', check)
+    }
+  }, [])
+
+  return isMdUp
+}
+
 export default function CalendarGrid({
   view,
   anchorDateIso,
@@ -155,7 +189,9 @@ export default function CalendarGrid({
   onPlanGap,
 }: CalendarGridProps) {
   const holidaySet = new Set(holidays)
+  const isMdUp = useIsMdUp()
   const [mobileMonthDay, setMobileMonthDay] = useState(anchorDateIso)
+  const [mobileWeekDay, setMobileWeekDay] = useState<string | null>(null)
 
   if (view === 'day') {
     const dayEvents = filterEventsForDate(events, anchorDateIso)
@@ -257,9 +293,187 @@ export default function CalendarGrid({
 
   if (view === 'week') {
     const week = getWeekRangeSatToFri(anchorDateIso)
+    const activeMobileWeekDay =
+      mobileWeekDay && week.days.includes(mobileWeekDay) ? mobileWeekDay : null
+    const visibleMobileDays = activeMobileWeekDay ? [activeMobileWeekDay] : week.days
+
+    if (!isMdUp) {
+      return (
+        <div className="space-y-3" aria-label="Weekly schedule">
+          {/* Interactive 7-day Sat–Fri week strip for instant day focus on narrow screens */}
+          <div className="glass-surface rounded-2xl p-2.5">
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                Sat – Fri
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileWeekDay(null)}
+                aria-pressed={activeMobileWeekDay === null}
+                className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                  activeMobileWeekDay === null
+                    ? 'bg-navy-950 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                All 7 days
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {week.days.map((dateIso) => {
+                const hdr = formatShortDayHeader(dateIso)
+                const isToday = dateIso === todayIso
+                const isSelected = activeMobileWeekDay === dateIso
+                const dayEvents = filterEventsForDate(events, dateIso)
+                const hasLecture = dayEvents.some((e) => e.category === 'lecture')
+                const hasGroup = dayEvents.some((e) => e.category === 'study-group')
+                return (
+                  <button
+                    key={dateIso}
+                    type="button"
+                    onClick={() =>
+                      setMobileWeekDay((prev) => (prev === dateIso ? null : dateIso))
+                    }
+                    aria-pressed={isSelected}
+                    className={`flex min-h-[44px] cursor-pointer flex-col items-center justify-center rounded-xl px-0.5 py-1 text-center transition ${
+                      isSelected
+                        ? 'bg-navy-950 text-white shadow-xs'
+                        : isToday
+                          ? 'bg-brand-100 text-brand-950'
+                          : 'text-navy-950 hover:bg-white/70'
+                    }`}
+                  >
+                    <span
+                      className={`text-[10px] font-bold uppercase ${
+                        isSelected ? 'text-sky-300' : 'text-slate-500'
+                      }`}
+                    >
+                      {hdr.weekdayShort.slice(0, 2)}
+                    </span>
+                    <span className="text-xs font-semibold">{hdr.dayNum}</span>
+                    <span className="mt-0.5 flex h-1.5 items-center gap-0.5" aria-hidden="true">
+                      {hasLecture && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            isSelected ? 'bg-sky-300' : 'bg-sky-600'
+                          }`}
+                        />
+                      )}
+                      {hasGroup && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            isSelected ? 'bg-violet-300' : 'bg-violet-600'
+                          }`}
+                        />
+                      )}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Full-width stacked day cards (zero horizontal scroll) */}
+          <div className="space-y-3">
+            {visibleMobileDays.map((dateIso) => {
+              const hdr = formatShortDayHeader(dateIso)
+              const isToday = dateIso === todayIso
+              const isFriday = week.days.indexOf(dateIso) === 6
+              const isHoliday = holidaySet.has(dateIso)
+              const dayEvents = filterEventsForDate(events, dateIso)
+              const clusters = clusterOverlappingEvents(dayEvents)
+
+              return (
+                <section
+                  key={dateIso}
+                  className="glass-surface overflow-hidden rounded-2xl"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectDay(dateIso)}
+                    className={`flex min-h-[44px] w-full cursor-pointer items-center justify-between border-b border-slate-200/80 px-4 py-2.5 text-left transition ${
+                      isToday
+                        ? 'bg-navy-950 text-white hover:bg-navy-900'
+                        : 'bg-white/40 text-navy-950 hover:bg-white/70'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold">
+                        {hdr.weekdayShort}, {hdr.dayNum}
+                      </span>
+                      {isToday && (
+                        <span className="rounded-full bg-sky-400/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                          Today
+                        </span>
+                      )}
+                      {isHoliday && (
+                        <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+                          Holiday
+                        </span>
+                      )}
+                      {isFriday && !isHoliday && (
+                        <span
+                          className={`text-[11px] font-medium ${
+                            isToday ? 'text-slate-300' : 'text-slate-500'
+                          }`}
+                        >
+                          No lectures
+                        </span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-xs font-medium ${
+                        isToday ? 'text-sky-200' : 'text-slate-500'
+                      }`}
+                    >
+                      {dayEvents.length === 0
+                        ? 'Free'
+                        : `${dayEvents.length} ${dayEvents.length === 1 ? 'item' : 'items'}`}
+                    </span>
+                  </button>
+
+                  <div className="p-3">
+                    {dayEvents.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        {isHoliday
+                          ? 'Regular lectures paused for a verified university holiday.'
+                          : 'No activities scheduled.'}
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {clusters.map((cluster) => (
+                          <div
+                            key={cluster.events.map((e) => e.id).join('-')}
+                            className={
+                              cluster.events.length > 1
+                                ? 'space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/40 p-1.5'
+                                : 'block'
+                            }
+                          >
+                            {cluster.events.map((ev) => (
+                              <EventCardButton
+                                key={ev.id}
+                                event={ev}
+                                conflict={conflicts.get(ev.id)}
+                                onSelect={() => onSelectEvent(ev)}
+                              />
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div className="glass-surface overflow-x-auto rounded-2xl">
-        <div className="grid min-w-[760px] grid-cols-7 divide-x divide-slate-200/70">
+        <div className="grid min-w-[680px] grid-cols-7 divide-x divide-slate-200/70">
           {week.days.map((dateIso, idx) => {
             const hdr = formatShortDayHeader(dateIso)
             const isToday = dateIso === todayIso
@@ -271,14 +485,14 @@ export default function CalendarGrid({
             return (
               <div
                 key={dateIso}
-                className={`flex min-h-[340px] flex-col ${
+                className={`flex min-h-[340px] min-w-0 flex-col ${
                   isFriday ? 'bg-slate-100/40' : 'bg-white/35'
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => onSelectDay(dateIso)}
-                  className={`flex cursor-pointer items-center justify-between border-b border-slate-200 px-3 py-2.5 text-left transition hover:bg-slate-50 ${
+                  className={`flex cursor-pointer items-center justify-between border-b border-slate-200 px-2 py-2 text-left transition hover:bg-slate-50 lg:px-3 lg:py-2.5 ${
                     isToday ? 'bg-navy-950 text-white hover:bg-navy-900' : ''
                   }`}
                 >

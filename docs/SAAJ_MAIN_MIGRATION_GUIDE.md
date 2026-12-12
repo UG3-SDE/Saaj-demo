@@ -41,6 +41,7 @@ This is the master integration and migration reference for porting the verified 
 ### UI Components (`frontend/src/components/`)
 - `frontend/src/components/schedules/{PlanStudyGroupModal,TodaysLecturesCard,FreeRoomsPanel}.tsx`
 - `frontend/src/components/academic-calendar/{MyDay,NextActivityCard,DailyTimeline,CalendarToolbar,CalendarGrid,CalendarAgenda,EventDetailsModal}.tsx`
+- `frontend/src/components/ModalPortal.tsx` (shared document-root portal + focus trap / scroll lock escaping `backdrop-filter` containing blocks)
 - `frontend/src/components/QuickSearchModal.tsx`
 - `frontend/src/components/NotificationsBell.tsx`
 - `frontend/src/components/ProposeClubModal.tsx`
@@ -83,12 +84,12 @@ Only a small set of shared files connect these modular features into the app she
 - `GET / PUT / DELETE /api/schedules/preferences` → account-scoped cohort + pinned lecture session IDs
 
 ### Club Proposals (`ClubRequestController`, `ClubRequestService`)
-- `POST /api/club-requests` (`201 Created`) — authenticated student submits `{ name, category, shortDescription, description }`
-- `GET /api/club-requests/mine` (`200 OK`) — authenticated student's own proposals
+- `POST /api/club-requests` (`201 Created`, student-only — `403 Forbidden` for non-student accounts) — authenticated student submits `{ name, category, shortDescription, description }`
+- `GET /api/club-requests/mine` (`200 OK`, student-only — `403 Forbidden` for non-student accounts) — authenticated student's own proposals
 - `GET /api/admin/club-requests` (`200 OK`, admin only) — all proposals (pending first), including `reviewedBy` and `reviewerName`
-- `POST /api/admin/club-requests/{id}/approve` (`200 OK`, admin only) — acquires `FOR UPDATE OF r` row lock, re-validates duplicate active club name, creates club via `AdminService.createClub`, joins & assigns founding leader via `ClubService.joinClub` + `AdminService.assignClubLeader`, atomically transitions `PENDING → APPROVED`
+- `POST /api/admin/club-requests/{id}/approve` (`200 OK`, admin only) — acquires `FOR UPDATE OF r` row lock, re-validates duplicate active club name, creates club via `AdminService.createClub`, atomically enrolls & assigns founding student leader via `AdminService.assignClubLeader`, atomically transitions `PENDING → APPROVED`
 - `POST /api/admin/club-requests/{id}/reject` (`200 OK`, admin only) — acquires `FOR UPDATE OF r` row lock, requires non-blank `reason`, atomically transitions `PENDING → REJECTED`
-- **Service Dependencies:** Reuses `AdminService.verifyAdmin`, `AdminService.createClub`, `AdminService.assignClubLeader`, and `ClubService.joinClub` without duplicating governance rules.
+- **Service Dependencies:** Reuses `AdminService.verifyAdmin`, `AdminService.createClub`, and `AdminService.assignClubLeader` without duplicating governance rules.
 
 ---
 
